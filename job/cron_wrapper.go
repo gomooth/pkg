@@ -36,11 +36,15 @@ func NewCronJobWrapper(opts ...WrapperOption) IWrapper {
 	}
 }
 
-// FromCommandJob 将 ICommandJob 转换为 cron.Job，支持重试和超时控制
-func (w *cronJobWrapper) FromCommandJob(ctx context.Context, job ICommandJob, args ...string) cron.Job {
-	name := "unknown"
-	if job != nil {
-		name = strings.Trim(fmt.Sprintf("%T", job), "*")
+// FromCommandJob 将 ICommandJob 转换为 cron.Job，支持重试和超时控制。
+// name 为任务真名（进入指标 job_name 维度、span 名与日志），空串时回退
+// 类型名（%T 去指针前缀）；适配器包装的任务必须传真名，否则指标维度恒为常量。
+func (w *cronJobWrapper) FromCommandJob(ctx context.Context, name string, job ICommandJob, args ...string) cron.Job {
+	if name == "" {
+		name = "unknown"
+		if job != nil {
+			name = strings.Trim(fmt.Sprintf("%T", job), "*")
+		}
 	}
 
 	return &commandJob{

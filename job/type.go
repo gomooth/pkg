@@ -13,7 +13,7 @@ type ICommandJob interface {
 
 // IWrapper 任务包装器接口，将 ICommandJob 转换为 cron.Job
 type IWrapper interface {
-	FromCommandJob(ctx context.Context, job ICommandJob, args ...string) cron.Job
+	FromCommandJob(ctx context.Context, name string, job ICommandJob, args ...string) cron.Job
 }
 
 // ICronjobRegister Cron 定时任务注册接口

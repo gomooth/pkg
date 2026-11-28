@@ -247,7 +247,7 @@ func TestFromCommandJob_ProducesValidCronJob(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			cronJob := wrapper.FromCommandJob(ctx, tt.job, tt.args...)
+			cronJob := wrapper.FromCommandJob(ctx, "", tt.job, tt.args...)
 
 			// 应实现 cron.Job 接口
 			var _ cron.Job = cronJob
@@ -276,7 +276,7 @@ func TestFromCommandJob_WithWrapperOptions(t *testing.T) {
 	)
 
 	ctx := context.Background()
-	cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{
+	cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{
 		runFunc: func(ctx context.Context, args ...string) error {
 			return errors.New("fail")
 		},
@@ -294,7 +294,7 @@ func TestFromCommandJob_JobName(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("non-nil job gets type name", func(t *testing.T) {
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{})
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{})
 		require.NotNil(t, cronJob)
 
 		cj, ok := cronJob.(*commandJob)
@@ -304,13 +304,62 @@ func TestFromCommandJob_JobName(t *testing.T) {
 	})
 
 	t.Run("nil job gets unknown name", func(t *testing.T) {
-		cronJob := wrapper.FromCommandJob(ctx, nil)
+		cronJob := wrapper.FromCommandJob(ctx, "", nil)
 		require.NotNil(t, cronJob)
 
 		cj, ok := cronJob.(*commandJob)
 		require.True(t, ok)
 		assert.Equal(t, "unknown", cj.jobName)
 	})
+}
+
+// TestFromCommandJob_UsesProvidedName 传入真名时应使用注入名而非 %T 类型名
+//（类型名对适配器包装的任务恒为常量，指标维度失效）。jobName 经 failedSaver
+// 回调捕获断言，参考 TestCommandJob_Run_FailedSaver* 形态。
+func TestFromCommandJob_UsesProvidedName(t *testing.T) {
+	var savedJobName string
+
+	wrapper := NewCronJobWrapper(
+		WrapWithFailedSaver(func(ctx context.Context, jobName string, in []string, err error) {
+			savedJobName = jobName
+		}),
+	)
+
+	ctx := context.Background()
+	cronJob := wrapper.FromCommandJob(ctx, "example.real-job", &mockCommandJob{
+		runFunc: func(ctx context.Context, args ...string) error {
+			return errors.New("fail")
+		},
+	})
+
+	require.NotNil(t, cronJob)
+	cronJob.Run()
+
+	assert.Equal(t, "example.real-job", savedJobName, "应使用注入的真名而非类型名")
+}
+
+// TestFromCommandJob_EmptyNameFallsBackToType 空名时回退既有 %T 逻辑
+//（去指针前缀的类型名），保持向后兼容。
+func TestFromCommandJob_EmptyNameFallsBackToType(t *testing.T) {
+	var savedJobName string
+
+	wrapper := NewCronJobWrapper(
+		WrapWithFailedSaver(func(ctx context.Context, jobName string, in []string, err error) {
+			savedJobName = jobName
+		}),
+	)
+
+	ctx := context.Background()
+	cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{
+		runFunc: func(ctx context.Context, args ...string) error {
+			return errors.New("fail")
+		},
+	})
+
+	require.NotNil(t, cronJob)
+	cronJob.Run()
+
+	assert.Contains(t, savedJobName, "mockCommandJob", "空名应回退为 %T 类型名")
 }
 
 func TestCommandJob_Run_WithArgs(t *testing.T) {
@@ -341,7 +390,7 @@ func TestWrapWithLogger(t *testing.T) {
 
 		wrapper := NewCronJobWrapper(WrapWithLogger(logger))
 		ctx := context.Background()
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{
 			runFunc: func(ctx context.Context, args ...string) error {
 				return nil
 			},
@@ -377,7 +426,7 @@ func TestWrapWithTimeout(t *testing.T) {
 	t.Run("d > 0 sets timeout", func(t *testing.T) {
 		wrapper := NewCronJobWrapper(WrapWithTimeout(5 * time.Second))
 		ctx := context.Background()
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{})
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{})
 
 		cj, ok := cronJob.(*commandJob)
 		require.True(t, ok)
@@ -387,7 +436,7 @@ func TestWrapWithTimeout(t *testing.T) {
 	t.Run("d == 0 does not set timeout", func(t *testing.T) {
 		wrapper := NewCronJobWrapper(WrapWithTimeout(0))
 		ctx := context.Background()
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{})
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{})
 
 		cj, ok := cronJob.(*commandJob)
 		require.True(t, ok)
@@ -430,7 +479,7 @@ func TestWrapWithPanicHandler(t *testing.T) {
 
 		wrapper := NewCronJobWrapper(WrapWithPanicHandler(handler))
 		ctx := context.Background()
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{
 			runFunc: func(ctx context.Context, args ...string) error {
 				panic("test panic value")
 			},
@@ -479,7 +528,7 @@ func TestWrapWithPanicHandler(t *testing.T) {
 	t.Run("nil handler does not affect default behavior", func(t *testing.T) {
 		wrapper := NewCronJobWrapper(WrapWithPanicHandler(nil))
 		ctx := context.Background()
-		cronJob := wrapper.FromCommandJob(ctx, &mockCommandJob{
+		cronJob := wrapper.FromCommandJob(ctx, "", &mockCommandJob{
 			runFunc: func(ctx context.Context, args ...string) error {
 				panic("test panic")
 			},
