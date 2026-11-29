@@ -34,17 +34,6 @@ func (j commandJob) Run() {
 	start := time.Now()
 	defer j.logf("debug", "[job] %s run end", j.jobName)
 
-	// panic 恢复
-	defer func() {
-		if r := recover(); r != nil {
-			if j.panicHandler != nil {
-				j.panicHandler(r)
-			} else {
-				j.logf("error", "[job] %s panic: %v", j.jobName, r)
-			}
-		}
-	}()
-
 	tracer := telemetry.Tracer("job")
 
 	// 使用 job 自身的 ctx，若未设置则回退到 Background
@@ -61,6 +50,20 @@ func (j commandJob) Run() {
 		trace.WithSpanKind(trace.SpanKindInternal),
 	)
 	defer span.End()
+
+	// panic 恢复（置于 span 创建之后：recover 闭包引用 span ctx 做 panic 轮
+	// 指标归因；真正的 panic 源（job 执行体）都在 span 创建之后，恢复覆盖不变）
+	defer func() {
+		if r := recover(); r != nil {
+			if j.panicHandler != nil {
+				j.panicHandler(r)
+			} else {
+				j.logf("error", "[job] %s panic: %v", j.jobName, r)
+			}
+			// panic 轮归因：计入 job.run.total{result=panic}
+			recordJobRun(ctx, j.jobName, "panic", time.Since(start))
+		}
+	}()
 
 	cfg := retry.Config{
 		MaxAttempts: uint(j.maxRetry) + 1,
