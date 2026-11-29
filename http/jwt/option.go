@@ -82,8 +82,8 @@ func WithSigningMethods(methods ...string) func(*Option) {
 
 // getter 方法，供同模块内的其他包访问
 
-func (o *Option) RoleConvert() httpcontext.ToRole     { return o.roleConvert }
-func (o *Option) RefreshDuration() time.Duration      { return o.refreshDuration }
+func (o *Option) RoleConvert() httpcontext.ToRole { return o.roleConvert }
+func (o *Option) RefreshDuration() time.Duration  { return o.refreshDuration }
 func (o *Option) Secret() []byte {
 	if o.secret == nil {
 		return nil
@@ -92,10 +92,10 @@ func (o *Option) Secret() []byte {
 	copy(cp, o.secret)
 	return cp
 }
-func (o *Option) SilentMode() bool                    { return o.silentMode }
-func (o *Option) AllowQueryStringToken() bool         { return o.allowQueryStringToken }
-func (o *Option) QueryStringTokenPaths() []string     { return o.queryStringTokenPaths }
-func (o *Option) Leeway() time.Duration               { return o.leeway }
+func (o *Option) SilentMode() bool                { return o.silentMode }
+func (o *Option) AllowQueryStringToken() bool     { return o.allowQueryStringToken }
+func (o *Option) QueryStringTokenPaths() []string { return o.queryStringTokenPaths }
+func (o *Option) Leeway() time.Duration           { return o.leeway }
 func (o *Option) LegacySecrets() [][]byte {
 	if o.legacySecrets == nil {
 		return nil
@@ -107,4 +107,4 @@ func (o *Option) LegacySecrets() [][]byte {
 	}
 	return cp
 }
-func (o *Option) SigningMethods() []string            { return o.signingMethods }
+func (o *Option) SigningMethods() []string { return o.signingMethods }

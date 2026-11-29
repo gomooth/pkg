@@ -76,10 +76,10 @@ func TestHandle_ApplicationJSON(t *testing.T) {
 // TestHandle_ValidCustomMediaType 有效的自定义媒体类型
 func TestHandle_ValidCustomMediaType(t *testing.T) {
 	tests := []struct {
-		name           string
-		accept         string
-		wantVersion    string
-		wantBodyProp   string
+		name         string
+		accept       string
+		wantVersion  string
+		wantBodyProp string
 	}{
 		{"v1 raw", "application/vnd.server.v1.raw+json", "v1", "raw"},
 		{"v2 text", "application/vnd.server.v2.text+json", "v2", "text"},

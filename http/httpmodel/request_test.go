@@ -141,14 +141,14 @@ func TestDayStatRequest_StatAtRangeOrLastWeek(t *testing.T) {
 			name:      "without date range (fallback to this week)",
 			startDay:  "",
 			endDay:    "",
-			wantStart: time.Date(2024, 1, 8, 0, 0, 0, 0, time.Local), // 2024-01-10的本周一
+			wantStart: time.Date(2024, 1, 8, 0, 0, 0, 0, time.Local),  // 2024-01-10的本周一
 			wantEnd:   time.Date(2024, 1, 14, 0, 0, 0, 0, time.Local), // 2024-01-10的本周日
 		},
 		{
 			name:      "with invalid date range (fallback to this week)",
 			startDay:  "invalid",
 			endDay:    "date",
-			wantStart: time.Date(2024, 1, 8, 0, 0, 0, 0, time.Local), // 2024-01-10的本周一
+			wantStart: time.Date(2024, 1, 8, 0, 0, 0, 0, time.Local),  // 2024-01-10的本周一
 			wantEnd:   time.Date(2024, 1, 14, 0, 0, 0, 0, time.Local), // 2024-01-10的本周日
 		},
 	}
@@ -365,10 +365,10 @@ func TestDayStatRequest_StatDayRangeOrLastWeek(t *testing.T) {
 
 func TestCursorSearchRequest(t *testing.T) {
 	tests := []struct {
-		name   string
-		req    CursorSearchRequest
-		after  string
-		limit  int
+		name  string
+		req   CursorSearchRequest
+		after string
+		limit int
 	}{
 		{
 			name:  "zero values",

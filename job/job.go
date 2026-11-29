@@ -22,8 +22,8 @@ type commandJob struct {
 	maxRetry uint8         // 最大重试次数
 	timeout  time.Duration // 整体重试循环超时，0 表示无超时
 
-	ctx          context.Context     // 任务上下文，从 cron wrapper 传入
-	panicHandler PanicHandlerFunc    // panic 恢复处理器
+	ctx          context.Context  // 任务上下文，从 cron wrapper 传入
+	panicHandler PanicHandlerFunc // panic 恢复处理器
 	failedSaver  func(ctx context.Context, jobName string, in []string, err error)
 
 	log *slog.Logger
@@ -113,7 +113,17 @@ func (j commandJob) Run() {
 			// WithoutCancel：超时/停机取消的轮次 ctx 剥离取消传播、保留链路
 			// 值（span 父子关系不丢）——失败落库等收尾动作在已取消 ctx 下必须
 			// 仍可执行（失败记录恰在超时/停机路径最需留痕）
-			j.failedSaver(context.WithoutCancel(ctx), j.jobName, j.args, lastErr)
+			//
+			// 落库回调自身的 panic 就地隔离：回调故障不属 job 运行结果，
+			// 冒泡进外层 recover 会把已计 error 的轮次再计一次 panic（双计）
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						j.logf("error", "[job] %s failedSaver panic: %v", j.jobName, r)
+					}
+				}()
+				j.failedSaver(context.WithoutCancel(ctx), j.jobName, j.args, lastErr)
+			}()
 		}
 	} else {
 		span.SetStatus(codes.Ok, "")

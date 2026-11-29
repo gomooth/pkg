@@ -109,9 +109,6 @@ path, _ := d.Path()    // storage/exports/reports/data.csv
 | [restful](./http/restful/) | RESTful 标准响应 |
 | [xss](./http/xss/) | XSS 防护策略 |
 
-| 子包 | 说明                                   |
-|------|--------------------------------------|
-
 ### job — [README](./job/README.md)
 
 Cron 包装器、命令式任务（含自动重试 + 超时控制）
@@ -124,20 +121,6 @@ Cron 包装器、命令式任务（含自动重试 + 超时控制）
 
 ```
 pkg/
-│   ├── app/            # 应用生命周期管理（graceful shutdown + 健康检查）
-│   ├── cache/          # 泛型缓存（gocache + singleflight + OTel 指标）
-│   ├── dbcache/        # 数据库查询结果缓存（自动续期、错误短缓存、tag 失效）
-│   ├── dberror/        # 数据库错误识别（唯一键/外键/非空约束冲突）
-│   ├── dbmanager/      # 数据库连接管理器
-│   ├── dbquery/        # 查询构建器（Filter/Sort/Page 三维正交分解）
-│   ├── dbrepo/         # 泛型 DAO（CRUD + 事务 + 游标分页）
-│   ├── dbutil/         # 数据库连接工具（健康检查 + 自动重连）
-│   ├── logger/         # 日志（slog + OTel 链路追踪 + 采样限流）
-│   ├── metrics/        # 指标（OTel Counter/Histogram/Gauge 委托模式）
-│   ├── pager/          # 分页器（偏移量 + 游标分页）
-│   ├── retry/          # 重试（固定/线性/指数退避 + jitter + 谓词过滤）
-│   ├── validator/      # 结构体校验
-│   └── xcode/          # 错误码（分类定义 + HTTP 状态映射）
 ├── http/               # HTTP 相关
 │   ├── httpcontext/    # 请求上下文（用户信息、角色、追踪）
 │   ├── httpmodel/      # HTTP 数据模型（搜索/游标/统计请求）
@@ -145,9 +128,6 @@ pkg/
 │   ├── middleware/     # Gin 中间件（CORS/JWT/限流/日志/缓存/XSS/Session）
 │   ├── restful/        # RESTful 标准响应
 │   └── xss/            # XSS 防护策略
-│   ├── kafka/          # Kafka 生产者（批量/顺序），消费者（重试 + 死信）
-│   ├── redis/          # Redis 队列消费者
-│   └── httpsqs/        # HTTPSQS 消费者
 ├── job/                # 定时任务
 │   ├── cron_wrapper.go # Cron 包装器
 │   └── job.go          # 命令式任务（自动重试 + 超时）

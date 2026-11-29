@@ -281,8 +281,8 @@ func TestNew_CORSConfigReturned(t *testing.T) {
 	cfg := h.getCORSConfig()
 
 	// 验证去重
-	assert.Len(t, cfg.AllowMethods, 2) // GET, POST
-	assert.Len(t, cfg.AllowHeaders, 1) // Content-Type
+	assert.Len(t, cfg.AllowMethods, 2)  // GET, POST
+	assert.Len(t, cfg.AllowHeaders, 1)  // Content-Type
 	assert.Len(t, cfg.ExposeHeaders, 1) // X-Custom
 
 	// 验证凭证

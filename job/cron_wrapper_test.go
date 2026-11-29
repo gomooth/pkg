@@ -15,6 +15,8 @@ import (
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -314,7 +316,7 @@ func TestFromCommandJob_JobName(t *testing.T) {
 }
 
 // TestFromCommandJob_UsesProvidedName 传入真名时应使用注入名而非 %T 类型名
-//（类型名对适配器包装的任务恒为常量，指标维度失效）。jobName 经 failedSaver
+// （类型名对适配器包装的任务恒为常量，指标维度失效）。jobName 经 failedSaver
 // 回调捕获断言，参考 TestCommandJob_Run_FailedSaver* 形态。
 func TestFromCommandJob_UsesProvidedName(t *testing.T) {
 	var savedJobName string
@@ -339,7 +341,7 @@ func TestFromCommandJob_UsesProvidedName(t *testing.T) {
 }
 
 // TestFromCommandJob_EmptyNameFallsBackToType 空名时回退既有 %T 逻辑
-//（去指针前缀的类型名），保持向后兼容。
+// （去指针前缀的类型名），保持向后兼容。
 func TestFromCommandJob_EmptyNameFallsBackToType(t *testing.T) {
 	var savedJobName string
 
@@ -752,4 +754,52 @@ func TestCommandJob_Run_FailedSaverCtxSurvivesCancel(t *testing.T) {
 
 	assert.Equal(t, "test-saver-cancel", gotJobName, "failedSaver 应被调用（超时失败）")
 	assert.NoError(t, gotCtxErr, "failedSaver ctx 应剥离取消（WithoutCancel），落库才可执行")
+}
+
+// TestCommandJob_Run_FailedSaverPanicIsolated 落库回调自身 panic 时与主轮次
+// 指标隔离：job.run.total 恰一次 result=error，saver panic 不再触发 panic 计数
+// （防同轮次 error+panic 双计）。
+func TestCommandJob_Run_FailedSaverPanicIsolated(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	telemetry.SetProvider(telemetry.NewProvider(telemetry.WithMeterProvider(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+	)))
+	t.Cleanup(func() { telemetry.SetProvider(nil) })
+
+	job := &commandJob{
+		jobName: "test-saver-panic",
+		job: &mockCommandJob{
+			runFunc: func(ctx context.Context, args ...string) error {
+				return errors.New("job failed")
+			},
+		},
+		failedSaver: func(ctx context.Context, jobName string, in []string, err error) {
+			panic("saver boom")
+		},
+	}
+
+	assert.NotPanics(t, func() { job.Run() })
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
+
+	var runTotal metricdata.Sum[int64]
+	found := false
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "job.run.total" {
+				sum, ok := m.Data.(metricdata.Sum[int64])
+				require.True(t, ok, "job.run.total 应为 Int64 Sum，实际 %T", m.Data)
+				runTotal = sum
+				found = true
+			}
+		}
+	}
+	require.True(t, found, "reader 应收集到 job.run.total")
+	require.Len(t, runTotal.DataPoints, 1, "落库回调 panic 时同轮次应恰计一次")
+
+	result, ok := runTotal.DataPoints[0].Attributes.Value("result")
+	require.True(t, ok, "应有 result 维度")
+	assert.Equal(t, "error", result.AsString(), "应为 error 计数（非 panic 双计）")
+	assert.Equal(t, int64(1), runTotal.DataPoints[0].Value)
 }

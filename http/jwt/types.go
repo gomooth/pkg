@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"time"
 
-	"github.com/gomooth/pkg/http/httpcontext"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/gomooth/pkg/http/httpcontext"
 )
 
 // IToken JWT Token 接口，提供令牌创建、配置、刷新和序列化能力
