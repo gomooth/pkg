@@ -114,6 +114,45 @@ func (s *multiRedisStore) Check(ctx context.Context, userID uint, token string) 
 	return nil
 }
 
+// luaTouch 滑动续期：member 存在则更新 score 至 now+idle 并保底 key TTL
+// KEYS[1] = jwt:multi:{userID}；ARGV[1] = hashed token；ARGV[2] = idle 秒数；ARGV[3] = now
+// key TTL 取 max(idle, 现TTL)：多 token 并存时不缩短其他 token 的存活底座
+var luaTouch = redis.NewScript(`
+local key = KEYS[1]
+local member = ARGV[1]
+local idle = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local score = redis.call('ZSCORE', key, member)
+if score == false then
+	return 0
+end
+redis.call('ZADD', key, now + idle, member)
+local cur = redis.call('TTL', key)
+if cur < idle then
+	redis.call('EXPIRE', key, idle)
+end
+return 1
+`)
+
+// Touch 滑动续期：token 有效则原子顺延其空闲窗口至 now+idle，无效静默跳过。
+func (s *multiRedisStore) Touch(ctx context.Context, userID uint, token string, idle time.Duration) error {
+	if s.client == nil {
+		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+	}
+
+	if idle <= 0 {
+		return nil
+	}
+
+	key := s.getKey(userID)
+	_, err := luaTouch.Run(ctx, s.client, []string{key},
+		s.hashFunc(token),
+		int(idle.Seconds()),
+		time.Now().Unix(),
+	).Result()
+	return err
+}
+
 func (s *multiRedisStore) Remove(ctx context.Context, userID uint, token string) error {
 	if s.client == nil {
 		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")

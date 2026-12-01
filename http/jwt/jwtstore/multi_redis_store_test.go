@@ -2,10 +2,12 @@ package jwtstore
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/gomooth/pkg/http/jwt"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,4 +136,52 @@ func TestMultiRedisStore(t *testing.T) {
 	// 清理 token
 	err = store.Clean(context.Background(), _userID)
 	assert.Nil(t, err)
+}
+
+func TestMultiRedisStore_TouchSlidingWindow(t *testing.T) {
+	mr := miniredis.NewMiniRedis()
+	require.NoError(t, mr.Start())
+	t.Cleanup(mr.Close)
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr(), DB: 2})
+	store := NewMultiRedisStore(client)
+	ctx := context.Background()
+	key := fmt.Sprintf("jwt:multi:%d", _userID)
+
+	require.Nil(t, store.Save(ctx, _userID, "touch-token", time.Now().Add(30*time.Second).Unix()))
+
+	// 虚拟钟推进 10s：未顺延则 key 仅剩 20s 寿命
+	mr.FastForward(10 * time.Second)
+	require.Nil(t, store.Touch(ctx, _userID, "touch-token", 30*time.Second))
+
+	// TTL 回满 idle 窗口（滑动顺延的直接信号）
+	ttl := client.TTL(ctx, key).Val()
+	assert.InDelta(t, 30.0, ttl.Seconds(), 2, "Touch 后 key TTL 应回满 idle 窗口")
+
+	// 行为断言：累计推进 39s（超未顺延寿命 30s、未超顺延寿命 10+30=40s）——key 应存活
+	mr.FastForward(29 * time.Second)
+	exists, err := client.Exists(ctx, key).Result()
+	require.Nil(t, err)
+	assert.Equal(t, int64(1), exists, "顺延后的会话应在原窗口 + idle 内存活")
+
+	// 再推 2s（41s > 40s）：key 消亡、token 失效
+	mr.FastForward(2 * time.Second)
+	err = store.Check(ctx, _userID, "touch-token")
+	assert.NotNil(t, err, "超过顺延窗口后会话应失效")
+}
+
+func TestMultiRedisStore_TouchUnknownMemberNoOp(t *testing.T) {
+	client := newTestRedisClient(t)
+	store := NewMultiRedisStore(client)
+	ctx := context.Background()
+	key := fmt.Sprintf("jwt:multi:%d", _userID)
+	realHashed := jwt.DefaultHashFunc("real-token")
+
+	require.Nil(t, store.Save(ctx, _userID, "real-token", time.Now().Add(30*time.Second).Unix()))
+
+	// 不存在的 member：静默跳过（不报错、不动他人）
+	require.Nil(t, store.Touch(ctx, _userID, "ghost-token", 30*time.Second))
+
+	score, err := client.ZScore(ctx, key, realHashed).Result()
+	require.Nil(t, err)
+	assert.InDelta(t, time.Now().Add(30*time.Second).Unix(), int64(score), 3, "无效 Touch 不应影响既有 token 的 score")
 }

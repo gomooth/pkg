@@ -90,18 +90,17 @@ func (h *statefulHandler) Handle() error {
 			return err
 		}
 
-		if h.opt.RefreshDuration() > 0 {
-			token.RefreshNear(h.opt.RefreshDuration())
-			if newToken, err := token.ToString(h.ctx.Request.Context()); err == nil {
-				h.ctx.Header(jwt.AuthorizationHeaderKey, jwt.AuthorizationValue(newToken))
+		// 滑动过期：Check 通过即顺延空闲窗口（token 恒不变，无续期头回写）
+		if idle := h.opt.IdleTTL(); idle > 0 {
+			if err := h.store.Touch(h.ctx.Request.Context(), user.GetID(), tokenStr, idle); err != nil {
 				jwtTokenRefreshCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
 					attribute.String("handler", "stateful"),
-					attribute.String("result", "success"),
+					attribute.String("result", "failure"),
 				))
 			} else {
 				jwtTokenRefreshCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
 					attribute.String("handler", "stateful"),
-					attribute.String("result", "failure"),
+					attribute.String("result", "success"),
 				))
 			}
 		}

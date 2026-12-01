@@ -19,6 +19,7 @@ type token struct {
 	duration time.Duration // 有效时长
 	secret   []byte        // 加密密钥
 	leeway   time.Duration // 过期容差，IsExpired 时向前偏移
+	idleTTL  time.Duration // 签发侧空闲窗口封顶：stateful 落库 TTL 取 min(claims.exp, now+idle)
 
 	signingMethod jwt.SigningMethod // 签名方法，默认 HS256
 
@@ -60,6 +61,7 @@ type TokenBuilder struct {
 	user            httpcontext.User
 	issuer          string
 	duration        time.Duration
+	idleTTL         time.Duration
 	signingMethod   jwt.SigningMethod
 	statefulHandler StatefulStore
 	extend          map[string]string
@@ -83,6 +85,15 @@ func (b *TokenBuilder) WithIssuer(issuer string) *TokenBuilder {
 // WithExpiration 设置 Token 过期时间
 func (b *TokenBuilder) WithExpiration(d time.Duration) *TokenBuilder {
 	b.duration = d
+	return b
+}
+
+// WithIdleTTL 设置会话空闲超时窗口（滑动过期）：stateful 落库 TTL 取
+// min(claims.exp, now+idle)，运行期由 StatefulStore.Touch 顺延。零则不启用
+// （会话寿命完全由 WithExpiration 决定，与旧形态一致）。运行侧鉴权链的
+// 同名 Option 函数 jwt.WithIdleTTL 控制校验时的顺延行为，两端应配同值。
+func (b *TokenBuilder) WithIdleTTL(d time.Duration) *TokenBuilder {
+	b.idleTTL = d
 	return b
 }
 
@@ -134,6 +145,7 @@ func (b *TokenBuilder) Build() (IToken, error) {
 	t := newTokenWith(c)
 	t.secret = b.secret
 	t.statefulHandler = b.statefulHandler
+	t.idleTTL = b.idleTTL
 
 	if b.issuer != "" {
 		t.SetIssuer(b.issuer)
@@ -266,8 +278,15 @@ func (t *token) ToString(ctx context.Context) (string, error) {
 		if t.statefulHandler == nil {
 			return "", xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: stateful store not configured")
 		}
+		// 落库 TTL：配了空闲窗口则封顶（首个滑动窗口），否则与 claims.exp 一致（旧形态）
+		expireTs := t.claims.ExpiresAt.Unix()
+		if t.idleTTL > 0 {
+			if idleExp := time.Now().Add(t.idleTTL).Unix(); idleExp < expireTs {
+				expireTs = idleExp
+			}
+		}
 		// 存储 token 状态
-		if err := t.statefulHandler.Save(ctx, t.claims.UserID, tokenStr, t.claims.ExpiresAt.Unix()); err != nil {
+		if err := t.statefulHandler.Save(ctx, t.claims.UserID, tokenStr, expireTs); err != nil {
 			return "", err
 		}
 	}

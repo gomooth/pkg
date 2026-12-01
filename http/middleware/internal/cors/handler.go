@@ -20,22 +20,31 @@ type handler struct {
 	maxAge           time.Duration
 }
 
+// defaultAllowHeaders 默认允许的跨域请求头（Authorization 为标准凭证头——
+// 删除须同步改守护测试 TestDefaultHeadersContainAuthorization）。
+var defaultAllowHeaders = []string{
+	"Origin", "Content-Type", "Accept", "User-Agent", "Cookie", "Authorization",
+	"X-Requested-With",
+}
+
+// defaultExposeHeaders 默认暴露给浏览器 JS 的响应头（Authorization 服务
+// 登录回发与自动续期——删除须同步改守护测试）。
+var defaultExposeHeaders = []string{
+	"Authorization", "Content-MD5",
+	// 分页响应头
+	restful.HasMoreHeaderKey, restful.TotalCountHeaderKey, restful.PageInfoHeaderKey, restful.PageLinkHeaderKey,
+	// 错误码
+	restful.ErrorCodeHeaderKey, restful.ErrorDataHeaderKey,
+}
+
 func New(opts ...Option) gin.HandlerFunc {
 	h := &handler{
 		allowOriginFunc: nil, // 默认未设置，将输出警告
 		allowMethods:    []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		allowHeaders: []string{
-			"Origin", "Content-Type", "Accept", "User-Agent", "Cookie", "Authorization",
-			"X-Requested-With",
-		},
-		exposeHeaders: []string{
-			"Authorization", "Content-MD5",
-			// 分页响应头
-			restful.HasMoreHeaderKey, restful.TotalCountHeaderKey, restful.PageInfoHeaderKey, restful.PageLinkHeaderKey,
-			// 错误码
-			restful.ErrorCodeHeaderKey, restful.ErrorDataHeaderKey,
-		},
-		maxAge: 12 * time.Hour,
+		// copy 起步：option 均为 append 语义，直接引用共享 var 会被写穿污染
+		allowHeaders:  append([]string(nil), defaultAllowHeaders...),
+		exposeHeaders: append([]string(nil), defaultExposeHeaders...),
+		maxAge:        12 * time.Hour,
 	}
 
 	for _, opt := range opts {

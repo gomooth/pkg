@@ -44,6 +44,8 @@ type StatefulStore interface {
 	Save(ctx context.Context, userID uint, token string, expireTs int64) error
 	// Check token 状态检查器
 	Check(ctx context.Context, userID uint, token string) error
+	// Touch 滑动续期：token 有效则顺延其空闲超时窗口至 now+idle，无效则静默跳过
+	Touch(ctx context.Context, userID uint, token string, idle time.Duration) error
 	// Remove 删除指定 token
 	Remove(ctx context.Context, userID uint, token string) error
 	// Clean 清理用户的所有 token

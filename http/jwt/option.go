@@ -10,6 +10,7 @@ import (
 type Option struct {
 	roleConvert           httpcontext.ToRole
 	refreshDuration       time.Duration
+	idleTTL               time.Duration
 	secret                []byte
 	silentMode            bool
 	allowQueryStringToken bool
@@ -34,10 +35,20 @@ func NewOption(secret []byte, roleConvert httpcontext.ToRole, opts ...func(*Opti
 	return o
 }
 
-// WithRefreshDuration 设置过期自动刷新临界时长。零则表示不自动刷新
+// WithRefreshDuration 设置过期自动刷新临界时长。零则表示不自动刷新。
+// 仅对无状态 token（重签发回写）生效；有状态会话的续期用 WithIdleTTL（滑动过期）。
 func WithRefreshDuration(d time.Duration) func(*Option) {
 	return func(o *Option) {
 		o.refreshDuration = d
+	}
+}
+
+// WithIdleTTL 设置有状态会话的空闲超时窗口（滑动过期）：Check 命中即顺延 store
+// TTL 至 now+idle。零则不启用（会话寿命完全由 token 的 WithExpiration 决定）。
+// 签发侧 TokenBuilder 同名方法控制首次落库的 store TTL 封顶。
+func WithIdleTTL(d time.Duration) func(*Option) {
+	return func(o *Option) {
+		o.idleTTL = d
 	}
 }
 
@@ -84,6 +95,7 @@ func WithSigningMethods(methods ...string) func(*Option) {
 
 func (o *Option) RoleConvert() httpcontext.ToRole { return o.roleConvert }
 func (o *Option) RefreshDuration() time.Duration  { return o.refreshDuration }
+func (o *Option) IdleTTL() time.Duration          { return o.idleTTL }
 func (o *Option) Secret() []byte {
 	if o.secret == nil {
 		return nil
