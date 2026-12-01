@@ -13,9 +13,32 @@ import (
 )
 
 const (
-	TokenHeaderKey      = "X-Token"
+	// AuthorizationHeaderKey 凭证承载头（RFC 9110 标准机制，Bearer scheme 见 RFC 6750）。
+	AuthorizationHeaderKey = "Authorization"
+	// AuthorizationScheme 凭证 scheme；读写两侧恒用此值，大小写不敏感仅指解析侧。
+	AuthorizationScheme = "Bearer"
+	// TokenQueryStringKey query 备用通道（白名单门控，与头通道正交）。
 	TokenQueryStringKey = "token"
 )
+
+// AuthorizationValue 构造响应侧回发头值（"Bearer <token>"）。
+func AuthorizationValue(token string) string {
+	return AuthorizationScheme + " " + token
+}
+
+// authorizationToken 从 Authorization 头解析凭证：scheme 大小写不敏感、
+// 仅支持 Bearer；非 Bearer scheme 或无 scheme 裸值视为无凭证（返回空）。
+func authorizationToken(ctx *gin.Context) string {
+	v := strings.TrimSpace(ctx.GetHeader(AuthorizationHeaderKey))
+	if v == "" {
+		return ""
+	}
+	scheme, rest, ok := strings.Cut(v, " ")
+	if !ok || !strings.EqualFold(scheme, AuthorizationScheme) {
+		return ""
+	}
+	return strings.TrimSpace(rest)
+}
 
 // ParseTokenWithGinAndOption 通过 gin.Context 和选项初始化 token
 func ParseTokenWithGinAndOption(ctx *gin.Context, opt *Option) (string, IToken, error) {
@@ -57,7 +80,7 @@ func ParseTokenWithSecret(ctx *gin.Context, secret []byte, legacySecrets ...[]by
 
 // getTokenStr 获取请求中的 token 字符串
 func getTokenStr(ctx *gin.Context, allowQueryString bool) string {
-	tokenStr := strings.TrimSpace(ctx.GetHeader(TokenHeaderKey))
+	tokenStr := authorizationToken(ctx)
 	if len(tokenStr) == 0 && allowQueryString {
 		tokenStr, _ = ctx.GetQuery(TokenQueryStringKey)
 	}
@@ -67,7 +90,7 @@ func getTokenStr(ctx *gin.Context, allowQueryString bool) string {
 
 // getTokenStrWithPaths 获取请求中的 token 字符串，支持路径白名单
 func getTokenStrWithPaths(ctx *gin.Context, opt *Option) string {
-	tokenStr := strings.TrimSpace(ctx.GetHeader(TokenHeaderKey))
+	tokenStr := authorizationToken(ctx)
 	if len(tokenStr) == 0 && opt != nil && opt.AllowQueryStringToken() {
 		if paths := opt.QueryStringTokenPaths(); len(paths) > 0 {
 			// 路径白名单模式：仅匹配的路径才从 query string 读取

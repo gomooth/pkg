@@ -3,6 +3,7 @@ package jwt
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,7 +51,7 @@ func TestHandler_Handle_ExpiredToken(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert, pkgjwt.WithLeeway(0))
 	h := NewHandler(c, opt)
@@ -84,7 +85,7 @@ func TestHandler_Handle_StatefulTokenOnStatelessHandler(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewHandler(c, opt)
@@ -117,7 +118,7 @@ func TestHandler_Handle_ValidTokenWithRefresh(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
 		pkgjwt.WithRefreshDuration(2*time.Hour), // 刷新临界时长大于 token 有效期，确保触发续期
@@ -127,9 +128,10 @@ func TestHandler_Handle_ValidTokenWithRefresh(t *testing.T) {
 	err = h.Handle()
 	assert.Nil(t, err)
 
-	// 验证续期 token 已写入响应头
-	newToken := c.Writer.Header().Get(pkgjwt.TokenHeaderKey)
-	assert.NotEmpty(t, newToken, "should set refreshed token in response header")
+	// 验证续期 token 已写入响应头（Bearer scheme 形态）
+	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
+	assert.True(t, strings.HasPrefix(newToken, pkgjwt.AuthorizationScheme+" "),
+		"refreshed token header should be 'Bearer <token>', got %q", newToken)
 }
 
 // TestHandler_Handle_ValidTokenWithoutRefresh 有效 token + 无续期配置
@@ -152,7 +154,7 @@ func TestHandler_Handle_ValidTokenWithoutRefresh(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
 		pkgjwt.WithRefreshDuration(0), // 不自动续期
@@ -163,7 +165,7 @@ func TestHandler_Handle_ValidTokenWithoutRefresh(t *testing.T) {
 	assert.Nil(t, err)
 
 	// 不应设置续期 token
-	newToken := c.Writer.Header().Get(pkgjwt.TokenHeaderKey)
+	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
 	assert.Empty(t, newToken)
 }
 
@@ -188,7 +190,7 @@ func TestHandler_Handle_ValidToken_SetsUserInContext(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewHandler(c, opt)
@@ -298,7 +300,7 @@ func TestStatefulHandler_Handle_NilStoreAndSkipCheck(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 
@@ -332,7 +334,7 @@ func TestStatefulHandler_Handle_ValidStatefulToken(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewStatefulHandler(c, opt, store)
@@ -372,7 +374,7 @@ func TestStatefulHandler_Handle_StoreCheckFailed(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewStatefulHandler(c, opt, store)
@@ -407,7 +409,7 @@ func TestStatefulHandler_Handle_ExpiredToken(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert, pkgjwt.WithLeeway(0))
 	h := NewStatefulHandler(c, opt, store)
@@ -442,7 +444,7 @@ func TestStatefulHandler_Handle_WithRefresh(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
 		pkgjwt.WithRefreshDuration(2*time.Hour),
@@ -454,7 +456,7 @@ func TestStatefulHandler_Handle_WithRefresh(t *testing.T) {
 
 	// 解析后的有状态 token 在 ToString 时因缺少 statefulHandler 而失败，
 	// 所以不会设置续期 token 头（但 handler 本身不会报错）
-	newToken := c.Writer.Header().Get(pkgjwt.TokenHeaderKey)
+	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
 	assert.Empty(t, newToken, "stateful token refresh should fail due to missing statefulHandler after parse")
 }
 
@@ -481,7 +483,7 @@ func TestStatefulHandler_Handle_WithoutRefresh(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
 		pkgjwt.WithRefreshDuration(0),
@@ -491,7 +493,7 @@ func TestStatefulHandler_Handle_WithoutRefresh(t *testing.T) {
 	err = h.Handle()
 	assert.Nil(t, err)
 
-	newToken := c.Writer.Header().Get(pkgjwt.TokenHeaderKey)
+	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
 	assert.Empty(t, newToken)
 }
 
@@ -526,7 +528,7 @@ func TestStatefulHandler_Handle_StoreNilButNotSkipCheck(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 

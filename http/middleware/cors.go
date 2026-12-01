@@ -48,7 +48,7 @@ func WithCORSHeaders(keys ...string) cors.Option {
 // 默认允许的请求头有：
 //
 //	Origin, Content-Type, Accept, User-Agent, Cookie, Authorization,
-//	X-Requested-With, X-Auth-Token, X-Token
+//	X-Requested-With
 func WithCORSAllowHeaders(keys ...string) cors.Option {
 	return cors.WithAllowHeaders(keys...)
 }
@@ -60,7 +60,6 @@ func WithCORSAllowHeaders(keys ...string) cors.Option {
 //	Authorization, Content-MD5
 //	Link, X-Pagination-Info, X-PaginateTotal-Count, X-More-Resource
 //	X-Error-Code, X-Error-Data
-//	X-Token
 func WithCORSExposeHeaders(keys ...string) cors.Option {
 	return cors.WithExposeHeaders(keys...)
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
-	"github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/pkg/http/restful"
 	"github.com/gomooth/utils/sliceutil"
 )
@@ -27,7 +26,7 @@ func New(opts ...Option) gin.HandlerFunc {
 		allowMethods:    []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		allowHeaders: []string{
 			"Origin", "Content-Type", "Accept", "User-Agent", "Cookie", "Authorization",
-			"X-Requested-With", "X-Auth-Token", jwt.TokenHeaderKey,
+			"X-Requested-With",
 		},
 		exposeHeaders: []string{
 			"Authorization", "Content-MD5",
@@ -35,8 +34,6 @@ func New(opts ...Option) gin.HandlerFunc {
 			restful.HasMoreHeaderKey, restful.TotalCountHeaderKey, restful.PageInfoHeaderKey, restful.PageLinkHeaderKey,
 			// 错误码
 			restful.ErrorCodeHeaderKey, restful.ErrorDataHeaderKey,
-			// 自动续期 token
-			jwt.TokenHeaderKey,
 		},
 		maxAge: 12 * time.Hour,
 	}

@@ -108,9 +108,10 @@ var allowedStandardHeaders = map[string]bool{
 	"Content-Disposition": true,
 	"Location":            true,
 	"Cache-Control":       true,
+	"Authorization":       true, // 凭证回发（登录响应与自动续期）
 }
 
-// SetHeader 设置请求头
+// SetHeader 设置响应头
 func (r *response) SetHeader(key, value string) IResponse {
 	// 严格模式下，仅允许 X- 前缀自定义头和白名单内的标准头
 	if r.strictHeaders && !strings.HasPrefix(key, "X-") && !strings.HasPrefix(key, "x-") && !allowedStandardHeaders[key] {
@@ -459,10 +460,12 @@ func (r *response) detectLanguage() language.Tag {
 		return r.defaultedLanguage
 	}
 
-	// 匹配支持的语言
+	// 匹配支持的语言。Match 返回的 best 可能携带 region 偏好扩展
+	// （如 zh-TW 匹配出 zh-CN-u-rg-twzzzz）——消费方多以 tag 构造
+	// 缓存/词条键，扩展形态即 miss；以索引回查 supported 干净形态。
 	matcher := language.NewMatcher(r.supportedLanguages)
-	tag, _, _ := matcher.Match(tags...)
-	return tag
+	_, idx, _ := matcher.Match(tags...)
+	return r.supportedLanguages[idx]
 }
 
 // sanitizeHeaderValue 移除 header value 中的 CR 和 LF，防止 HTTP 响应分割攻击

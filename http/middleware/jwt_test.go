@@ -43,7 +43,7 @@ func TestJWTWith_InvalidToken(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
-	req.Header.Set(pkgjwt.TokenHeaderKey, "invalid-token")
+	req.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue("invalid-token"))
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
@@ -72,7 +72,7 @@ func TestJWTWith_ValidToken(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
-	req.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	req.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
@@ -128,7 +128,7 @@ func TestJWTStatefulWithout_ValidToken(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	req, _ := http.NewRequest(http.MethodGet, "/test", nil)
-	req.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	req.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)

@@ -283,6 +283,17 @@ func TestSetHeader_NonXPrefix_StandardWhitelist(t *testing.T) {
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 }
 
+func TestSetHeader_Authorization(t *testing.T) {
+	w, c := newTestContext()
+	r := NewResponse(c)
+
+	// Authorization 是标准凭证响应头（登录回发/自动续期），严格模式下应被允许
+	r.SetHeader("Authorization", "Bearer abc")
+	r.WithMessage("ok")
+
+	assert.Equal(t, "Bearer abc", w.Header().Get("Authorization"))
+}
+
 func TestSetHeader_NonXPrefix_NonWhitelisted_Ignored(t *testing.T) {
 	w, c := newTestContext()
 	r := NewResponse(c)
@@ -921,4 +932,35 @@ func TestMsgHandlerReceivesRequestContext(t *testing.T) {
 	assert.Nil(t, err)
 	assert.Equal(t, "translated", body["message"])
 	assert.Equal(t, "req-marker", gotMarker, "回调 ctx 应为请求 ctx")
+}
+
+// --- detectLanguage: region-variant input canonicalized to supported tag ---
+
+func TestDetectLanguage_RegionVariantCanonical(t *testing.T) {
+	w, c := newTestContext()
+	c.Request.Header.Set("X-Language", "zh-TW")
+
+	r := NewResponse(c,
+		WithResponseErrorMsgHandler(
+			[]language.Tag{language.MustParse("zh-CN"), language.MustParse("en-US")},
+			func(ctx context.Context, code int, lang language.Tag) string {
+				if lang.String() == "zh-CN" {
+					return "canonical"
+				}
+				return "variant:" + lang.String()
+			},
+		),
+	)
+
+	xerr := xerror.NewXCode(
+		xcode.NewWithHTTPStatus(10001, http.StatusBadRequest, "bad request"),
+	)
+	r.WithError(xerr)
+
+	var body map[string]string
+	err := json.Unmarshal(w.Body.Bytes(), &body)
+	assert.Nil(t, err)
+	// matcher 的 best 会携带 region 偏好扩展（zh-CN-u-rg-twzzzz）——
+	// 消费方多以 tag 构造缓存/词条键，扩展形态即 miss；须回查 supported 干净形态
+	assert.Equal(t, "canonical", body["message"])
 }

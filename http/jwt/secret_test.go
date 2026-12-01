@@ -90,7 +90,7 @@ func TestOptionSecretWithParseTokenWithGinAndOption(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = &http.Request{Header: make(http.Header)}
-	c.Request.Header.Set(TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 	_, parsedTk, err := ParseTokenWithGinAndOption(c, opt)
 	assert.Nil(t, err)
@@ -142,7 +142,7 @@ func TestParseTokenWithGinAndOption_WrapsError(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = &http.Request{Header: make(http.Header)}
-	c.Request.Header.Set(TokenHeaderKey, "invalid")
+	c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid"))
 
 	_, _, err := ParseTokenWithGinAndOption(c, opt)
 	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))

@@ -193,9 +193,10 @@ func (t *token) GetUser(fun httpcontext.ToRole) (*httpcontext.User, error) {
 	}
 
 	return &httpcontext.User{
-		ID:    t.claims.UserID,
-		Name:  t.claims.Name,
-		Roles: roles,
+		ID:      t.claims.UserID,
+		Account: t.claims.Account,
+		Name:    t.claims.Name,
+		Roles:   roles,
 
 		IP:     t.claims.IP,
 		Extend: t.claims.Extend,

@@ -230,6 +230,7 @@ func TestToken_GetUser(t *testing.T) {
 		parsedUser, err := tk.GetUser(testRoleConvert)
 		assert.Nil(t, err)
 		assert.Equal(t, uint(42), parsedUser.ID)
+		assert.Equal(t, "admin", parsedUser.Account, "Account claim 应回填——读侧丢弃会使消费方（如审计身份）恒空")
 		assert.Equal(t, "Admin", parsedUser.Name)
 		assert.Len(t, parsedUser.Roles, 2)
 	})
@@ -397,7 +398,7 @@ func TestParseTokenWithSecret(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		rawStr, parsedTk, err := ParseTokenWithSecret(c, secret)
 		assert.Nil(t, err)
@@ -414,10 +415,42 @@ func TestParseTokenWithSecret(t *testing.T) {
 
 	t.Run("invalid token string returns error", func(t *testing.T) {
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "invalid.token.string")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid.token.string"))
 		_, _, err := ParseTokenWithSecret(c, secret)
 		assert.NotNil(t, err)
 	})
+}
+
+// ---------------------------------------------------------------------------
+// authorizationToken: Authorization 头 Bearer scheme 解析语义
+// ---------------------------------------------------------------------------
+
+func TestAuthorizationToken_SchemeForms(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{"standard bearer", "Bearer abc", "abc"},
+		{"lowercase scheme", "bearer abc", "abc"},
+		{"uppercase scheme", "BEARER abc", "abc"},
+		{"extra spaces between scheme and token", "Bearer   abc", "abc"},
+		{"surrounding whitespace", "  Bearer abc  ", "abc"},
+		{"non-bearer scheme means no credential", "Basic abc", ""},
+		{"bare value without scheme means no credential", "abc", ""},
+		{"empty header", "", ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newTestGinContext()
+			c.Request.Header.Set(AuthorizationHeaderKey, tt.raw)
+			assert.Equal(t, tt.want, authorizationToken(c))
+		})
+	}
+}
+
+func TestAuthorizationValue(t *testing.T) {
+	assert.Equal(t, "Bearer abc", AuthorizationValue("abc"))
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +460,7 @@ func TestParseTokenWithSecret(t *testing.T) {
 func TestGetTokenStr(t *testing.T) {
 	t.Run("from header", func(t *testing.T) {
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "  my-token  ")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("  my-token  "))
 
 		tokenStr := getTokenStr(c, false)
 		assert.Equal(t, "my-token", tokenStr)
@@ -449,7 +482,7 @@ func TestGetTokenStr(t *testing.T) {
 
 	t.Run("header takes priority over query", func(t *testing.T) {
 		c := newTestGinContextWithQuery("/", "token=query-token")
-		c.Request.Header.Set(TokenHeaderKey, "header-token")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("header-token"))
 
 		tokenStr := getTokenStr(c, true)
 		assert.Equal(t, "header-token", tokenStr)
@@ -471,7 +504,7 @@ func TestGetTokenStrWithPaths(t *testing.T) {
 	t.Run("from header only - no query allowed", func(t *testing.T) {
 		opt := NewOption([]byte("s"), testRoleConvert)
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "header-token")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("header-token"))
 
 		tokenStr := getTokenStrWithPaths(c, opt)
 		assert.Equal(t, "header-token", tokenStr)
@@ -509,7 +542,7 @@ func TestGetTokenStrWithPaths(t *testing.T) {
 
 	t.Run("nil option - header only", func(t *testing.T) {
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "header-token")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("header-token"))
 
 		tokenStr := getTokenStrWithPaths(c, nil)
 		assert.Equal(t, "header-token", tokenStr)
@@ -520,7 +553,7 @@ func TestGetTokenStrWithPaths(t *testing.T) {
 			WithAllowQueryStringToken(true, "/api/v1/events"),
 		)
 		c := newTestGinContextWithQuery("/api/v1/events", "token=query-token")
-		c.Request.Header.Set(TokenHeaderKey, "header-token")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("header-token"))
 
 		tokenStr := getTokenStrWithPaths(c, opt)
 		assert.Equal(t, "header-token", tokenStr)
@@ -543,7 +576,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		rawStr, parsedTk, err := ParseTokenWithGinAndOption(c, opt)
 		assert.Nil(t, err)
@@ -567,7 +600,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 	t.Run("invalid token returns error", func(t *testing.T) {
 		opt := NewOption(secret, testRoleConvert)
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "invalid.token.string")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid.token.string"))
 
 		_, _, err := ParseTokenWithGinAndOption(c, opt)
 		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
@@ -582,7 +615,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		_, parsedTk, err := ParseTokenWithGinAndOption(c, opt)
 		assert.Nil(t, err)
@@ -598,7 +631,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		_, parsedTk, err := ParseTokenWithGinAndOption(c, opt)
 		assert.Nil(t, err)
@@ -617,7 +650,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 
 		opt := NewOption(newSecret, testRoleConvert, WithLegacySecrets(oldSecret))
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		_, parsedTk, err := ParseTokenWithGinAndOption(c, opt)
 		assert.Nil(t, err)
@@ -647,7 +680,7 @@ func TestParseJWTUser(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		parsedUser, err := ParseJWTUser(c, opt)
 		assert.Nil(t, err)
@@ -679,7 +712,7 @@ func TestParseJWTUser(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		_, err = ParseJWTUser(c, opt)
 		// The token is expired so parsing fails; it's wrapped as ErrJWTTokenInvalid
@@ -689,7 +722,7 @@ func TestParseJWTUser(t *testing.T) {
 	t.Run("invalid token returns error", func(t *testing.T) {
 		opt := NewOption(secret, testRoleConvert)
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, "invalid.token.string")
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid.token.string"))
 
 		_, err := ParseJWTUser(c, opt)
 		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
@@ -709,7 +742,7 @@ func TestParseJWTUser(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		parsedUser, err := ParseJWTUser(c, opt)
 		assert.Nil(t, err)
@@ -732,7 +765,7 @@ func TestParseJWTUser(t *testing.T) {
 		require.Nil(t, err)
 
 		c := newTestGinContext()
-		c.Request.Header.Set(TokenHeaderKey, tokenStr)
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 
 		_, err = ParseJWTUser(c, opt)
 		assert.NotNil(t, err)
@@ -1099,7 +1132,7 @@ func TestParseTokenWithSecret_SetsClientIP(t *testing.T) {
 	require.Nil(t, err)
 
 	c := newTestGinContext()
-	c.Request.Header.Set(TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 	c.Request.RemoteAddr = "10.0.0.1:1234"
 
 	_, parsedTk, err := ParseTokenWithSecret(c, secret)

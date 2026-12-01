@@ -53,7 +53,7 @@ func TestHandler_Handle_InvalidToken(t *testing.T) {
 	secret := []byte("test-secret-that-is-long-enough-32b!")
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, "invalid-token-string")
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue("invalid-token-string"))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewHandler(c, opt)
@@ -98,7 +98,7 @@ func TestHandler_Handle_ValidToken(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewHandler(c, opt)
@@ -128,7 +128,7 @@ func TestHandler_Handle_ValidToken_WithOptionStyle(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
 		pkgjwt.WithSilentMode(false),
@@ -164,7 +164,7 @@ func TestStatefulHandler_Handle_InvalidToken(t *testing.T) {
 	secret := []byte("test-secret-that-is-long-enough-32b!")
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, "invalid-token-string")
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue("invalid-token-string"))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 
@@ -196,7 +196,7 @@ func TestHandler_Handle_NonStatefulTokenOnStatefulHandler(t *testing.T) {
 	}
 
 	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.TokenHeaderKey, tokenStr)
+	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 
