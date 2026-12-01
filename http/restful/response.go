@@ -108,7 +108,8 @@ var allowedStandardHeaders = map[string]bool{
 	"Content-Disposition": true,
 	"Location":            true,
 	"Cache-Control":       true,
-	"Authorization":       true, // 凭证回发（登录响应与自动续期）
+	"Authorization":       true, // 凭证响应头（消费者自定义回发场景）
+	"New-Token":           true, // 无状态续期回发头（jwt.TokenRefreshHeaderKey；restful 不 import jwt，以字面量同步）
 }
 
 // SetHeader 设置响应头

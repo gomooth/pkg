@@ -56,9 +56,11 @@ func newTestGinContextWithQuery(path, query string) *gin.Context {
 
 // mockStatefulStore is an in-memory StatefulStore for testing
 type mockStatefulStore struct {
-	saveErr  error
-	saveFunc func(ctx context.Context, userID uint, token string, expireTs int64) error
-	store    map[uint]string
+	saveErr    error
+	saveFunc   func(ctx context.Context, userID uint, token string, expireTs int64) error
+	touchFunc  func(ctx context.Context, userID uint, token string, idle time.Duration) error
+	touchCount int
+	store      map[uint]string
 }
 
 func newMockStatefulStore() *mockStatefulStore {
@@ -87,6 +89,14 @@ func (m *mockStatefulStore) Remove(ctx context.Context, userID uint, token strin
 
 func (m *mockStatefulStore) Clean(ctx context.Context, userID uint) error {
 	delete(m.store, userID)
+	return nil
+}
+
+func (m *mockStatefulStore) Touch(ctx context.Context, userID uint, token string, idle time.Duration) error {
+	m.touchCount++
+	if m.touchFunc != nil {
+		return m.touchFunc(ctx, userID, token, idle)
+	}
 	return nil
 }
 
@@ -1239,4 +1249,66 @@ func TestNewTokenBuilder(t *testing.T) {
 		require.Nil(t, err)
 		assert.Equal(t, uint(1), c.UserID)
 	})
+}
+
+// ---------------------------------------------------------------------------
+// 会话滑动过期：Option/签发侧 idle 窗口
+// ---------------------------------------------------------------------------
+
+func TestWithIdleTTL_Option(t *testing.T) {
+	opt := NewOption([]byte("s"), testRoleConvert, WithIdleTTL(2*time.Hour))
+	assert.Equal(t, 2*time.Hour, opt.IdleTTL())
+
+	optZero := NewOption([]byte("s"), testRoleConvert)
+	assert.Equal(t, time.Duration(0), optZero.IdleTTL())
+}
+
+func TestToken_ToString_IdleTTLCapsStoreTTL(t *testing.T) {
+	secret := []byte("idle-ttl-secret-key-32bytes-ok!")
+	store := newMockStatefulStore()
+
+	var savedExpireTs int64
+	store.saveFunc = func(ctx context.Context, userID uint, token string, expireTs int64) error {
+		savedExpireTs = expireTs
+		return nil
+	}
+
+	before := time.Now().Unix()
+	tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "test"}).
+		WithStatefulStore(store).
+		WithExpiration(7 * 24 * time.Hour). // 绝对上限
+		WithIdleTTL(2 * time.Hour).         // 空闲窗口
+		Build()
+	require.Nil(t, err)
+
+	_, err = tk.ToString(context.Background())
+	require.Nil(t, err)
+
+	// 签发侧 store TTL 被 idle 封顶（≈now+2h），而非 claims.exp（now+7d）
+	assert.InDelta(t, before+7200, savedExpireTs, 3,
+		"stateful 签发的 store TTL 应为 now+idle，got %d", savedExpireTs)
+}
+
+func TestToken_ToString_WithoutIdleTTL_KeepsClaimsExp(t *testing.T) {
+	secret := []byte("idle-ttl-secret-key-32bytes-ok!")
+	store := newMockStatefulStore()
+
+	var savedExpireTs int64
+	store.saveFunc = func(ctx context.Context, userID uint, token string, expireTs int64) error {
+		savedExpireTs = expireTs
+		return nil
+	}
+
+	before := time.Now().Unix()
+	tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "test"}).
+		WithStatefulStore(store).
+		WithExpiration(24 * time.Hour). // 未配 idle：旧行为
+		Build()
+	require.Nil(t, err)
+
+	_, err = tk.ToString(context.Background())
+	require.Nil(t, err)
+
+	assert.InDelta(t, before+86400, savedExpireTs, 3,
+		"未配 idle 的签发 store TTL 应保持 claims.exp，got %d", savedExpireTs)
 }

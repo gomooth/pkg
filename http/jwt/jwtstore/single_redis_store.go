@@ -102,6 +102,33 @@ func (s *singleRedisStore) Check(ctx context.Context, userID uint, token string)
 	}
 }
 
+// singleTouchScript 滑动续期：值匹配才顺延 key TTL（原子防竞态）
+// KEYS[1] = jwt:single:{userID}；ARGV[1] = hashed token；ARGV[2] = idle 秒数
+var singleTouchScript = redis.NewScript(`
+	local val = redis.call('GET', KEYS[1])
+	if val ~= ARGV[1] then
+		return 0
+	end
+	return redis.call('EXPIRE', KEYS[1], ARGV[2])
+`)
+
+// Touch 滑动续期：token 有效则原子顺延空闲窗口至 now+idle，无效静默跳过。
+func (s *singleRedisStore) Touch(ctx context.Context, userID uint, token string, idle time.Duration) error {
+	if s.client == nil {
+		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+	}
+
+	if idle <= 0 {
+		return nil
+	}
+	if idle < time.Second {
+		idle = time.Second // 亚秒取整归零会让 EXPIRE 0 直接删键（瞬时登出）
+	}
+
+	key := s.getKey(userID)
+	return singleTouchScript.Run(ctx, s.client, []string{key}, s.hashFunc(token), int(idle.Seconds())).Err()
+}
+
 func (s *singleRedisStore) Remove(ctx context.Context, userID uint, token string) error {
 	if s.client == nil {
 		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")

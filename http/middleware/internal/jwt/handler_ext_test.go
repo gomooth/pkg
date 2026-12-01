@@ -3,7 +3,6 @@ package jwt
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -128,10 +127,11 @@ func TestHandler_Handle_ValidTokenWithRefresh(t *testing.T) {
 	err = h.Handle()
 	assert.Nil(t, err)
 
-	// 验证续期 token 已写入响应头（Bearer scheme 形态）
-	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
-	assert.True(t, strings.HasPrefix(newToken, pkgjwt.AuthorizationScheme+" "),
-		"refreshed token header should be 'Bearer <token>', got %q", newToken)
+	// 验证续期 token 已写入 New-Token 响应头（裸 token，无 scheme 前缀）
+	newToken := c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey)
+	assert.NotEmpty(t, newToken, "refreshed token should be set in New-Token response header")
+	assert.Empty(t, c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey),
+		"续期头不得占用请求头语义的 Authorization")
 }
 
 // TestHandler_Handle_ValidTokenWithoutRefresh 有效 token + 无续期配置
@@ -420,8 +420,8 @@ func TestStatefulHandler_Handle_ExpiredToken(t *testing.T) {
 	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
 }
 
-// TestStatefulHandler_Handle_WithRefresh 有状态 token 自动续期（解析后的 token 因无 statefulHandler，ToString 会失败）
-func TestStatefulHandler_Handle_WithRefresh(t *testing.T) {
+// TestStatefulHandler_Handle_WithIdleTTL 有状态会话空闲窗口顺延（token 恒不变）
+func TestStatefulHandler_Handle_WithIdleTTL(t *testing.T) {
 	secret := []byte("test-secret-that-is-long-enough-32b!")
 
 	user := httpcontext.User{
@@ -447,21 +447,21 @@ func TestStatefulHandler_Handle_WithRefresh(t *testing.T) {
 	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
 	opt := pkgjwt.NewOption(secret, mockRoleConvert,
-		pkgjwt.WithRefreshDuration(2*time.Hour),
+		pkgjwt.WithIdleTTL(2*time.Hour),
 	)
 	h := NewStatefulHandler(c, opt, store)
 
 	err = h.Handle()
 	assert.Nil(t, err)
 
-	// 解析后的有状态 token 在 ToString 时因缺少 statefulHandler 而失败，
-	// 所以不会设置续期 token 头（但 handler 本身不会报错）
-	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
-	assert.Empty(t, newToken, "stateful token refresh should fail due to missing statefulHandler after parse")
+	// 有状态会话的续期=滑动顺延（Touch），token 恒不变、不回写任何续期头
+	assert.Equal(t, 1, store.touchCount, "配置 idle 后应经 Touch 顺延会话窗口")
+	assert.Empty(t, c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey), "有状态会话不回写续期头")
+	assert.Empty(t, c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey))
 }
 
-// TestStatefulHandler_Handle_WithoutRefresh 无续期配置时不续期
-func TestStatefulHandler_Handle_WithoutRefresh(t *testing.T) {
+// TestStatefulHandler_Handle_WithoutIdleTTL 未配空闲窗口时不顺延
+func TestStatefulHandler_Handle_WithoutIdleTTL(t *testing.T) {
 	secret := []byte("test-secret-that-is-long-enough-32b!")
 
 	user := httpcontext.User{
@@ -485,16 +485,14 @@ func TestStatefulHandler_Handle_WithoutRefresh(t *testing.T) {
 	c := newMiddlewareTestGinContext()
 	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
-	opt := pkgjwt.NewOption(secret, mockRoleConvert,
-		pkgjwt.WithRefreshDuration(0),
-	)
+	opt := pkgjwt.NewOption(secret, mockRoleConvert) // 未配 idle：不顺延
 	h := NewStatefulHandler(c, opt, store)
 
 	err = h.Handle()
 	assert.Nil(t, err)
 
-	newToken := c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey)
-	assert.Empty(t, newToken)
+	assert.Equal(t, 0, store.touchCount, "未配 idle 不应触发 Touch")
+	assert.Empty(t, c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey))
 }
 
 // TestStatefulHandler_Handle_OptionWithNilRoleConvert 有状态 handler option 中 roleConvert 为 nil

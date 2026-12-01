@@ -3,11 +3,13 @@ package cors
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/gomooth/pkg/http/jwt"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -352,3 +354,17 @@ func TestGetCORSConfig_WildcardWithCredentials_Warns(t *testing.T) {
 
 // Verify getCORSConfig satisfies cors.Config expectations
 var _ cors.Config = cors.Config{}
+
+// TestDefaultHeadersContainAuthorization 默认清单守护：Authorization（标准凭证头，
+// 消费者自定义凭证回发依赖）从默认 allow/expose 清单被移除时必须红灯。
+func TestDefaultHeadersContainAuthorization(t *testing.T) {
+	if !slices.Contains(defaultAllowHeaders, "Authorization") {
+		t.Errorf("默认 allow 清单缺失 Authorization：跨域浏览器无法携带 Bearer 凭证，清单=%v", defaultAllowHeaders)
+	}
+	if !slices.Contains(defaultExposeHeaders, "Authorization") {
+		t.Errorf("默认 expose 清单缺失 Authorization：浏览器 JS 无法读取凭证回发头，清单=%v", defaultExposeHeaders)
+	}
+	if !slices.Contains(defaultExposeHeaders, jwt.TokenRefreshHeaderKey) {
+		t.Errorf("默认 expose 清单缺失 %s：跨域浏览器 JS 读不到无状态续期回发头，清单=%v", jwt.TokenRefreshHeaderKey, defaultExposeHeaders)
+	}
+}

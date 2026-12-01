@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gomooth/framework/xcode"
@@ -211,7 +212,9 @@ func TestHandler_Handle_NonStatefulTokenOnStatefulHandler(t *testing.T) {
 
 // mockStatefulStore is a mock implementation of StatefulStore for testing
 type mockStatefulStore struct {
-	checkErr error // 可选：Check 返回的错误
+	checkErr   error // 可选：Check 返回的错误
+	touchErr   error // 可选：Touch 返回的错误
+	touchCount int
 }
 
 func (m *mockStatefulStore) Save(_ context.Context, _ uint, _ string, _ int64) error {
@@ -220,6 +223,11 @@ func (m *mockStatefulStore) Save(_ context.Context, _ uint, _ string, _ int64) e
 
 func (m *mockStatefulStore) Check(_ context.Context, _ uint, _ string) error {
 	return m.checkErr
+}
+
+func (m *mockStatefulStore) Touch(_ context.Context, _ uint, _ string, _ time.Duration) error {
+	m.touchCount++
+	return m.touchErr
 }
 
 func (m *mockStatefulStore) Remove(_ context.Context, _ uint, _ string) error {

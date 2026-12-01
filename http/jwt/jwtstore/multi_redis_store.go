@@ -2,7 +2,6 @@ package jwtstore
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -97,6 +96,25 @@ func (s *multiRedisStore) Save(ctx context.Context, userID uint, token string, e
 	return nil
 }
 
+// luaCheck 校验 token 空闲窗口：member 存在且 score（=该 token 的过期时间戳）未过
+// —— score 是 per-token 判据，key TTL 只是 zset 清扫底座（兄弟 token 的活跃会刷新
+// key TTL，但不构成对已闲置 token 的豁免）。窗口耗尽的 member 就地除名。
+// KEYS[1] = jwt:multi:{userID}；ARGV[1] = hashed token；ARGV[2] = now
+var luaCheck = redis.NewScript(`
+local key = KEYS[1]
+local member = ARGV[1]
+local now = tonumber(ARGV[2])
+local score = redis.call('ZSCORE', key, member)
+if score == false then
+	return 0
+end
+if tonumber(score) < now then
+	redis.call('ZREM', key, member)
+	return 0
+end
+return 1
+`)
+
 func (s *multiRedisStore) Check(ctx context.Context, userID uint, token string) error {
 	if s.client == nil {
 		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
@@ -104,14 +122,56 @@ func (s *multiRedisStore) Check(ctx context.Context, userID uint, token string) 
 
 	key := s.getKey(userID)
 
-	_, err := s.client.ZScore(ctx, key, s.hashFunc(token)).Result()
+	ok, err := luaCheck.Run(ctx, s.client, []string{key}, s.hashFunc(token), time.Now().Unix()).Bool()
 	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			return xerror.NewXCode(xcode.ErrJWTTokenRevoked, "jwtstore: token not found or revoked")
-		}
 		return err
 	}
+	if !ok {
+		return xerror.NewXCode(xcode.ErrJWTTokenRevoked, "jwtstore: token not found or revoked")
+	}
 	return nil
+}
+
+// luaTouch 滑动续期：member 存在则更新 score 至 now+idle 并保底 key TTL
+// KEYS[1] = jwt:multi:{userID}；ARGV[1] = hashed token；ARGV[2] = idle 秒数；ARGV[3] = now
+// key TTL 取 max(idle, 现TTL)：多 token 并存时不缩短其他 token 的存活底座
+var luaTouch = redis.NewScript(`
+local key = KEYS[1]
+local member = ARGV[1]
+local idle = tonumber(ARGV[2])
+local now = tonumber(ARGV[3])
+local score = redis.call('ZSCORE', key, member)
+if score == false then
+	return 0
+end
+redis.call('ZADD', key, now + idle, member)
+local cur = redis.call('TTL', key)
+if cur < idle then
+	redis.call('EXPIRE', key, idle)
+end
+return 1
+`)
+
+// Touch 滑动续期：token 有效则原子顺延其空闲窗口至 now+idle，无效静默跳过。
+func (s *multiRedisStore) Touch(ctx context.Context, userID uint, token string, idle time.Duration) error {
+	if s.client == nil {
+		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+	}
+
+	if idle <= 0 {
+		return nil
+	}
+	if idle < time.Second {
+		idle = time.Second // 亚秒取整归零会让 EXPIRE 0 直接删键（瞬时登出）
+	}
+
+	key := s.getKey(userID)
+	_, err := luaTouch.Run(ctx, s.client, []string{key},
+		s.hashFunc(token),
+		int(idle.Seconds()),
+		time.Now().Unix(),
+	).Result()
+	return err
 }
 
 func (s *multiRedisStore) Remove(ctx context.Context, userID uint, token string) error {

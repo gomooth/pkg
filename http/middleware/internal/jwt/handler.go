@@ -89,7 +89,8 @@ func (h *handler) Handle() error {
 	if h.opt.RefreshDuration() > 0 {
 		token.RefreshNear(h.opt.RefreshDuration())
 		if newToken, err := token.ToString(h.ctx.Request.Context()); err == nil {
-			h.ctx.Header(jwt.AuthorizationHeaderKey, jwt.AuthorizationValue(newToken))
+			// 无状态续期回写专用头（裸 token）：Authorization 为请求头语义（RFC 9110），响应侧不占用
+			h.ctx.Header(jwt.TokenRefreshHeaderKey, newToken)
 			jwtTokenRefreshCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
 				attribute.String("handler", "stateless"),
 				attribute.String("result", "success"),

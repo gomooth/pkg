@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gomooth/pkg/http/httpcontext"
@@ -179,6 +180,10 @@ func (m *mockStatefulStore) Check(_ context.Context, _ uint, _ string) error {
 }
 
 func (m *mockStatefulStore) Remove(_ context.Context, _ uint, _ string) error {
+	return nil
+}
+
+func (m *mockStatefulStore) Touch(_ context.Context, _ uint, _ string, _ time.Duration) error {
 	return nil
 }
 

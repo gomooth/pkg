@@ -2,6 +2,7 @@ package jwtstore
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -177,4 +178,36 @@ func TestSingleRedisStore_RemoveError(t *testing.T) {
 
 	err = store.Remove(context.Background(), _userID, "test-token")
 	assert.NotNil(t, err)
+}
+
+func TestSingleRedisStore_TouchSlidingWindow(t *testing.T) {
+	mr := miniredis.NewMiniRedis()
+	require.NoError(t, mr.Start())
+	t.Cleanup(mr.Close)
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr(), DB: 2})
+	store := NewSingleRedisStore(client)
+	ctx := context.Background()
+
+	require.Nil(t, store.Save(ctx, _userID, "touch-token", time.Now().Add(30*time.Second).Unix()))
+
+	// 推进 10s（虚拟时钟），随后 Touch 顺延 30s 窗口
+	mr.FastForward(10 * time.Second)
+	require.Nil(t, store.Touch(ctx, _userID, "touch-token", 30*time.Second))
+
+	ttl := client.TTL(ctx, fmt.Sprintf("jwt:single:%d", _userID)).Val()
+	assert.InDelta(t, 30.0, ttl.Seconds(), 2, "Touch 后 TTL 应回满 idle 窗口")
+}
+
+func TestSingleRedisStore_TouchMismatchedTokenNoOp(t *testing.T) {
+	client := newTestRedisClient(t)
+	store := NewSingleRedisStore(client)
+	ctx := context.Background()
+
+	require.Nil(t, store.Save(ctx, _userID, "real-token", time.Now().Add(30*time.Second).Unix()))
+
+	// 不匹配的 token：不报错（静默跳过），TTL 不受影响
+	require.Nil(t, store.Touch(ctx, _userID, "other-token", 30*time.Second))
+
+	ttl := client.TTL(ctx, fmt.Sprintf("jwt:single:%d", _userID)).Val()
+	assert.InDelta(t, 30.0, ttl.Seconds(), 2)
 }

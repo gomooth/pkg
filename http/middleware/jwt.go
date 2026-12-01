@@ -39,7 +39,7 @@ func JWTWith(secret []byte, roleConvert httpcontext.ToRole, opts ...func(*jwt.Op
 //				[]byte(global.Config.App.Secret),
 //				NewRole,
 //				jwtstore.NewSingleRedisStore(global.SessionStoreClient),
-//				jwt.WithRefreshDuration(5*time.Minute),
+//				jwt.WithIdleTTL(2*time.Hour), // 滑动过期：Check 命中顺延空闲窗口（签发侧 TokenBuilder.WithIdleTTL 配同值）
 //			),
 //			middleware.Roles([]types.IRole{global.RoleBroker, global.RoleStar, global.RoleMember}),
 //		)
