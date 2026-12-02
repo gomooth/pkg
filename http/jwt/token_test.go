@@ -79,7 +79,10 @@ func (m *mockStatefulStore) Save(ctx context.Context, userID uint, token string,
 }
 
 func (m *mockStatefulStore) Check(ctx context.Context, userID uint, token string) error {
-	return nil
+	if m.store[userID] == token {
+		return nil
+	}
+	return xerror.NewXCode(xcode.ErrJWTTokenRevoked, "mock: token not found or revoked")
 }
 
 func (m *mockStatefulStore) Remove(ctx context.Context, userID uint, token string) error {
@@ -298,53 +301,6 @@ func TestToken_IsExpired_NilExpiresAt(t *testing.T) {
 	tokenImpl.claims.ExpiresAt = nil
 
 	assert.True(t, tk.IsExpired())
-}
-
-// ---------------------------------------------------------------------------
-// RefreshNear
-// ---------------------------------------------------------------------------
-
-func TestToken_RefreshNear(t *testing.T) {
-	secret := []byte("test-secret-key")
-
-	t.Run("not near expiry - no refresh", func(t *testing.T) {
-		tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "test"}).Build()
-		require.Nil(t, err)
-
-		// Default is 24h, refreshNear with 1 minute should NOT trigger
-		originalExpiry := tk.(*token).claims.ExpiresAt.Time
-		tk.RefreshNear(1 * time.Minute)
-		newExpiry := tk.(*token).claims.ExpiresAt.Time
-		assert.Equal(t, originalExpiry, newExpiry)
-	})
-
-	t.Run("near expiry - should refresh", func(t *testing.T) {
-		tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "test"}).Build()
-		require.Nil(t, err)
-
-		// Set to expire in 5 minutes from now by adjusting the claims directly
-		tokenImpl := tk.(*token)
-		tokenImpl.claims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(5 * time.Minute))
-		tokenImpl.duration = 2 * time.Hour // refresh duration
-
-		originalExpiry := tokenImpl.claims.ExpiresAt.Time
-
-		// RefreshNear with 10 minute threshold - should trigger since expiry < now+10min
-		tk.RefreshNear(10 * time.Minute)
-		newExpiry := tokenImpl.claims.ExpiresAt.Time
-		assert.True(t, newExpiry.After(originalExpiry))
-	})
-
-	t.Run("nil ExpiresAt - no panic", func(t *testing.T) {
-		tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "test"}).Build()
-		require.Nil(t, err)
-
-		tokenImpl := tk.(*token)
-		tokenImpl.claims.ExpiresAt = nil
-
-		// Should not panic
-		tk.RefreshNear(10 * time.Minute)
-	})
 }
 
 // ---------------------------------------------------------------------------
@@ -1311,4 +1267,116 @@ func TestToken_ToString_WithoutIdleTTL_KeepsClaimsExp(t *testing.T) {
 
 	assert.InDelta(t, before+86400, savedExpireTs, 3,
 		"未配 idle 的签发 store TTL 应保持 claims.exp，got %d", savedExpireTs)
+}
+
+// ---------------------------------------------------------------------------
+// token 类型（access/refresh）：混用防护与往返保真
+// ---------------------------------------------------------------------------
+
+func TestTokenType(t *testing.T) {
+	secret := []byte("token-type-secret-key-32bytes-ok!")
+
+	// 未指定 typ：空（存量 token 兼容形态）
+	tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "t"}).Build()
+	require.Nil(t, err)
+	assert.Equal(t, "", tk.TokenType())
+
+	// 显式 access
+	tk2, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "t"}).WithTokenType(TokenTypeAccess).Build()
+	require.Nil(t, err)
+	assert.Equal(t, TokenTypeAccess, tk2.TokenType())
+
+	// refresh（带 store 才可 ToString）
+	tk3, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "t"}).
+		WithTokenType(TokenTypeRefresh).
+		WithStatefulStore(newMockStatefulStore()).
+		WithExpiration(time.Hour).
+		Build()
+	require.Nil(t, err)
+	assert.Equal(t, TokenTypeRefresh, tk3.TokenType())
+
+	// 解析往返保 typ
+	tokenStr, err := tk3.ToString(context.Background())
+	require.Nil(t, err)
+	c, err := parseToken(tokenStr, secret, nil, 0, nil)
+	require.Nil(t, err)
+	assert.Equal(t, TokenTypeRefresh, c.Typ)
+}
+
+func TestParseRejectsRefreshAsAccess(t *testing.T) {
+	secret := []byte("token-type-secret-key-32bytes-ok!")
+	store := newMockStatefulStore()
+
+	tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 1, Name: "t"}).
+		WithTokenType(TokenTypeRefresh).
+		WithStatefulStore(store).
+		WithExpiration(time.Hour).
+		Build()
+	require.Nil(t, err)
+	tokenStr, err := tk.ToString(context.Background())
+	require.Nil(t, err)
+
+	t.Run("ParseJWTUser rejects refresh token", func(t *testing.T) {
+		c := newTestGinContext()
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
+		_, err := ParseJWTUser(c, NewOption(secret, testRoleConvert))
+		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "refresh token 不得作为访问凭证，got %v", err)
+	})
+
+	t.Run("ParseTokenWithGinAndOption rejects refresh token", func(t *testing.T) {
+		c := newTestGinContext()
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
+		_, _, err := ParseTokenWithGinAndOption(c, NewOption(secret, testRoleConvert))
+		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+	})
+
+	t.Run("ParseTokenWithSecret rejects refresh token", func(t *testing.T) {
+		c := newTestGinContext()
+		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
+		_, _, err := ParseTokenWithSecret(c, secret)
+		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+	})
+}
+
+// ---------------------------------------------------------------------------
+// ParseRefreshToken
+// ---------------------------------------------------------------------------
+
+func TestParseRefreshToken(t *testing.T) {
+	secret := []byte("refresh-parse-secret-key-32b-ok!")
+	store := newMockStatefulStore()
+
+	build := func(typ string) string {
+		tk, err := NewTokenBuilder(secret, httpcontext.User{ID: 7, Name: "u"}).
+			WithTokenType(typ).
+			WithStatefulStore(store).
+			WithExpiration(time.Hour).
+			Build()
+		require.Nil(t, err)
+		s, err := tk.ToString(context.Background())
+		require.Nil(t, err)
+		return s
+	}
+	opt := NewOption(secret, testRoleConvert)
+
+	t.Run("valid refresh token", func(t *testing.T) {
+		tk, err := ParseRefreshToken(context.Background(), build(TokenTypeRefresh), opt, store)
+		assert.Nil(t, err)
+		require.NotNil(t, tk)
+		user, err := tk.GetUser(testRoleConvert)
+		assert.Nil(t, err)
+		assert.Equal(t, uint(7), user.ID)
+	})
+
+	t.Run("access token rejected", func(t *testing.T) {
+		_, err := ParseRefreshToken(context.Background(), build(TokenTypeAccess), opt, store)
+		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+	})
+
+	t.Run("revoked (rotated) refresh rejected", func(t *testing.T) {
+		s := build(TokenTypeRefresh)
+		require.Nil(t, store.Remove(context.Background(), 7, s))
+		_, err := ParseRefreshToken(context.Background(), s, opt, store)
+		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+	})
 }

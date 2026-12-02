@@ -7,7 +7,6 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 
-	"github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/pkg/http/restful"
 	"github.com/gomooth/utils/sliceutil"
 )
@@ -29,9 +28,9 @@ var defaultAllowHeaders = []string{
 }
 
 // defaultExposeHeaders 默认暴露给浏览器 JS 的响应头（Authorization 服务消费者
-// 自定义凭证回发、New-Token 服务无状态续期回发——删除须同步改守护测试）。
+// 自定义凭证回发——删除须同步改守护测试）。
 var defaultExposeHeaders = []string{
-	"Authorization", jwt.TokenRefreshHeaderKey, "Content-MD5",
+	"Authorization", "Content-MD5",
 	// 分页响应头
 	restful.HasMoreHeaderKey, restful.TotalCountHeaderKey, restful.PageInfoHeaderKey, restful.PageLinkHeaderKey,
 	// 错误码

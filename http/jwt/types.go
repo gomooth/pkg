@@ -10,6 +10,13 @@ import (
 	"github.com/gomooth/pkg/http/httpcontext"
 )
 
+// token 类型（claims.typ）：access 为访问凭证；refresh 专用于换发新 access，
+// 不得作为访问凭证（解析侧拒绝）。空 typ 为存量 access token 的兼容形态。
+const (
+	TokenTypeAccess  = "access"
+	TokenTypeRefresh = "refresh"
+)
+
 // IToken JWT Token 接口，提供令牌创建、配置、刷新和序列化能力
 type IToken interface {
 	// SetIssuer 设置 token 发行人，默认为 "gomooth/pkg"
@@ -28,12 +35,11 @@ type IToken interface {
 	IsStateful() bool
 	// IsExpired 是否过期
 	IsExpired() bool
+	// TokenType token 类型（access/refresh；空=存量 access 兼容）
+	TokenType() string
 
 	// Refresh 刷新 token
 	Refresh()
-	// RefreshNear 自动刷新 token，如果当前时间临近过期时间
-	RefreshNear(d time.Duration)
-
 	// ToString 转成 token 字符串
 	ToString(ctx context.Context) (string, error)
 }

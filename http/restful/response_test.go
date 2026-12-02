@@ -294,17 +294,6 @@ func TestSetHeader_Authorization(t *testing.T) {
 	assert.Equal(t, "Bearer abc", w.Header().Get("Authorization"))
 }
 
-func TestSetHeader_TokenRefreshHeader(t *testing.T) {
-	w, c := newTestContext()
-	r := NewResponse(c)
-
-	// New-Token（jwt.TokenRefreshHeaderKey）无状态续期回发头，严格模式下应被允许
-	r.SetHeader("New-Token", "refreshed-token")
-	r.WithMessage("ok")
-
-	assert.Equal(t, "refreshed-token", w.Header().Get("New-Token"))
-}
-
 func TestSetHeader_NonXPrefix_NonWhitelisted_Ignored(t *testing.T) {
 	w, c := newTestContext()
 	r := NewResponse(c)

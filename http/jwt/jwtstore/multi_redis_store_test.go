@@ -212,3 +212,12 @@ func TestMultiRedisStore_IdlePerToken(t *testing.T) {
 	_, err := client.ZScore(ctx, key, hashB).Result()
 	assert.True(t, errors.Is(err, redis.Nil), "超窗 member 应被就地除名，err=%v", err)
 }
+
+func TestMultiRedisStore_KeyPrefix(t *testing.T) {
+	client := newTestRedisClient(t)
+	store := NewMultiRedisStore(client, WithMultiKeyPrefix("jwt:refresh:"))
+
+	require.Nil(t, store.Save(context.Background(), _userID, "tk", time.Now().Add(time.Hour).Unix()))
+	assert.Equal(t, int64(1), client.Exists(context.Background(), fmt.Sprintf("jwt:refresh:%d", _userID)).Val())
+	assert.Equal(t, int64(0), client.Exists(context.Background(), fmt.Sprintf("jwt:multi:%d", _userID)).Val())
+}

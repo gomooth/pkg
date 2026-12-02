@@ -17,9 +17,6 @@ const (
 	AuthorizationHeaderKey = "Authorization"
 	// AuthorizationScheme 凭证 scheme；读写两侧恒用此值，大小写不敏感仅指解析侧。
 	AuthorizationScheme = "Bearer"
-	// TokenRefreshHeaderKey 无状态续期回发响应头（裸 token，无 scheme 前缀）。
-	// 响应侧无 RFC 惯例，此为库自有契约头；Authorization 为请求头语义不复用。
-	TokenRefreshHeaderKey = "New-Token"
 	// TokenQueryStringKey query 备用通道（白名单门控，与头通道正交）。
 	TokenQueryStringKey = "token"
 )
@@ -56,6 +53,11 @@ func ParseTokenWithGinAndOption(ctx *gin.Context, opt *Option) (string, IToken, 
 		return "", nil, xerror.WrapWithXCode(err, xcode.ErrJWTTokenInvalid)
 	}
 
+	// refresh token 不得作为访问凭证（防 typ 混用）
+	if c.Typ == TokenTypeRefresh {
+		return "", nil, xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
+	}
+
 	c.IP = ctx.ClientIP()
 	tk := newTokenWith(c)
 	tk.secret = opt.Secret()
@@ -70,6 +72,11 @@ func ParseTokenWithSecret(ctx *gin.Context, secret []byte, legacySecrets ...[]by
 	c, err := parseToken(tokenStr, secret, legacySecrets, 0, nil)
 	if err != nil {
 		return "", nil, err
+	}
+
+	// refresh token 不得作为访问凭证（防 typ 混用）
+	if c.Typ == TokenTypeRefresh {
+		return "", nil, xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
 	}
 
 	// 通用参数

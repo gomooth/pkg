@@ -62,6 +62,7 @@ type TokenBuilder struct {
 	issuer          string
 	duration        time.Duration
 	idleTTL         time.Duration
+	tokenType       string
 	signingMethod   jwt.SigningMethod
 	statefulHandler StatefulStore
 	extend          map[string]string
@@ -97,6 +98,14 @@ func (b *TokenBuilder) WithIdleTTL(d time.Duration) *TokenBuilder {
 	return b
 }
 
+// WithTokenType 设置 token 类型（access/refresh）。refresh 需配
+// WithStatefulStore（可撤销）并经 ParseRefreshToken 校验；解析侧拒绝
+// refresh token 作为访问凭证。
+func (b *TokenBuilder) WithTokenType(typ string) *TokenBuilder {
+	b.tokenType = typ
+	return b
+}
+
 // WithSigningMethod 设置签名方法，默认为 HS256
 func (b *TokenBuilder) WithSigningMethod(m jwt.SigningMethod) *TokenBuilder {
 	b.signingMethod = m
@@ -127,6 +136,7 @@ func (b *TokenBuilder) Build() (IToken, error) {
 	isStateful := b.statefulHandler != nil
 	c := &claims{
 		Stateful: isStateful,
+		Typ:      b.tokenType,
 		Account:  b.user.Account,
 		UserID:   b.user.ID,
 		Name:     b.user.Name,
@@ -234,6 +244,11 @@ func (t *token) IsStateful() bool {
 	return t.claims.Stateful
 }
 
+// TokenType token 类型（access/refresh；空=存量 access 兼容）
+func (t *token) TokenType() string {
+	return t.claims.Typ
+}
+
 // IsExpired 是否过期
 // leeway > 0 时，过期判定会提前 leeway 时长，避免时钟偏移导致的误判
 func (t *token) IsExpired() bool {
@@ -248,16 +263,6 @@ func (t *token) Refresh() {
 	now := time.Now()
 	t.claims.IssuedAt = jwt.NewNumericDate(now)
 	t.claims.ExpiresAt = jwt.NewNumericDate(now.Add(t.duration))
-}
-
-// RefreshNear 自动刷新 token，如果当前时间临近过期时间
-func (t *token) RefreshNear(d time.Duration) {
-	if t.claims.ExpiresAt == nil {
-		return
-	}
-	if time.Now().Add(d).After(t.claims.ExpiresAt.Time) {
-		t.Refresh()
-	}
 }
 
 // ToString 转成 token 字符串

@@ -9,7 +9,6 @@ import (
 // Option jwt 配置参数，通过 NewOption 构造，With* 函数配置可选参数
 type Option struct {
 	roleConvert           httpcontext.ToRole
-	refreshDuration       time.Duration
 	idleTTL               time.Duration
 	secret                []byte
 	silentMode            bool
@@ -33,14 +32,6 @@ func NewOption(secret []byte, roleConvert httpcontext.ToRole, opts ...func(*Opti
 		opt(o)
 	}
 	return o
-}
-
-// WithRefreshDuration 设置过期自动刷新临界时长。零则表示不自动刷新。
-// 仅对无状态 token（重签发回写）生效；有状态会话的续期用 WithIdleTTL（滑动过期）。
-func WithRefreshDuration(d time.Duration) func(*Option) {
-	return func(o *Option) {
-		o.refreshDuration = d
-	}
 }
 
 // WithIdleTTL 设置有状态会话的空闲超时窗口（滑动过期）：Check 命中即顺延 store
@@ -94,7 +85,6 @@ func WithSigningMethods(methods ...string) func(*Option) {
 // getter 方法，供同模块内的其他包访问
 
 func (o *Option) RoleConvert() httpcontext.ToRole { return o.roleConvert }
-func (o *Option) RefreshDuration() time.Duration  { return o.refreshDuration }
 func (o *Option) IdleTTL() time.Duration          { return o.idleTTL }
 func (o *Option) Secret() []byte {
 	if o.secret == nil {

@@ -95,46 +95,7 @@ func TestHandler_Handle_StatefulTokenOnStatelessHandler(t *testing.T) {
 	assert.Contains(t, err.Error(), "stateless token required")
 }
 
-// TestHandler_Handle_ValidTokenWithRefresh 有效 token + 自动续期
-func TestHandler_Handle_ValidTokenWithRefresh(t *testing.T) {
-	secret := []byte("test-secret-that-is-long-enough-32b!")
-
-	user := httpcontext.User{
-		ID:      1,
-		Account: "test-account",
-		Name:    "Test User",
-	}
-
-	tk, err := pkgjwt.NewTokenBuilder(secret, user).
-		WithExpiration(1 * time.Hour).
-		Build()
-	if err != nil {
-		t.Fatalf("cannot create token: %v", err)
-	}
-	tokenStr, err := tk.ToString(context.Background())
-	if err != nil {
-		t.Fatalf("cannot generate token: %v", err)
-	}
-
-	c := newMiddlewareTestGinContext()
-	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
-
-	opt := pkgjwt.NewOption(secret, mockRoleConvert,
-		pkgjwt.WithRefreshDuration(2*time.Hour), // 刷新临界时长大于 token 有效期，确保触发续期
-	)
-	h := NewHandler(c, opt)
-
-	err = h.Handle()
-	assert.Nil(t, err)
-
-	// 验证续期 token 已写入 New-Token 响应头（裸 token，无 scheme 前缀）
-	newToken := c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey)
-	assert.NotEmpty(t, newToken, "refreshed token should be set in New-Token response header")
-	assert.Empty(t, c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey),
-		"续期头不得占用请求头语义的 Authorization")
-}
-
-// TestHandler_Handle_ValidTokenWithoutRefresh 有效 token + 无续期配置
+// TestHandler_Handle_ValidTokenWithoutRefresh 有效 token 纯校验（无续期语义）
 func TestHandler_Handle_ValidTokenWithoutRefresh(t *testing.T) {
 	secret := []byte("test-secret-that-is-long-enough-32b!")
 
@@ -156,9 +117,7 @@ func TestHandler_Handle_ValidTokenWithoutRefresh(t *testing.T) {
 	c := newMiddlewareTestGinContext()
 	c.Request.Header.Set(pkgjwt.AuthorizationHeaderKey, pkgjwt.AuthorizationValue(tokenStr))
 
-	opt := pkgjwt.NewOption(secret, mockRoleConvert,
-		pkgjwt.WithRefreshDuration(0), // 不自动续期
-	)
+	opt := pkgjwt.NewOption(secret, mockRoleConvert)
 	h := NewHandler(c, opt)
 
 	err = h.Handle()
@@ -456,7 +415,6 @@ func TestStatefulHandler_Handle_WithIdleTTL(t *testing.T) {
 
 	// 有状态会话的续期=滑动顺延（Touch），token 恒不变、不回写任何续期头
 	assert.Equal(t, 1, store.touchCount, "配置 idle 后应经 Touch 顺延会话窗口")
-	assert.Empty(t, c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey), "有状态会话不回写续期头")
 	assert.Empty(t, c.Writer.Header().Get(pkgjwt.AuthorizationHeaderKey))
 }
 
@@ -492,7 +450,6 @@ func TestStatefulHandler_Handle_WithoutIdleTTL(t *testing.T) {
 	assert.Nil(t, err)
 
 	assert.Equal(t, 0, store.touchCount, "未配 idle 不应触发 Touch")
-	assert.Empty(t, c.Writer.Header().Get(pkgjwt.TokenRefreshHeaderKey))
 }
 
 // TestStatefulHandler_Handle_OptionWithNilRoleConvert 有状态 handler option 中 roleConvert 为 nil

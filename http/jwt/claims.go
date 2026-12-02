@@ -25,6 +25,7 @@ type claims struct {
 
 	Stateful bool `json:"sf,omitempty"` // 是否有状态。有状态表示 jwt token 被外部存储和判断是否有效
 
+	Typ     string            `json:"typ,omitempty"`     // token 类型（access/refresh；空=存量 access 兼容）
 	Account string            `json:"account,omitempty"` // 账号
 	UserID  uint              `json:"uid"`               // 用户ID
 	Name    string            `json:"name"`              // 姓名

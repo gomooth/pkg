@@ -211,3 +211,13 @@ func TestSingleRedisStore_TouchMismatchedTokenNoOp(t *testing.T) {
 	ttl := client.TTL(ctx, fmt.Sprintf("jwt:single:%d", _userID)).Val()
 	assert.InDelta(t, 30.0, ttl.Seconds(), 2)
 }
+
+func TestSingleRedisStore_KeyPrefix(t *testing.T) {
+	client := newTestRedisClient(t)
+	store := NewSingleRedisStore(client, WithSingleKeyPrefix("jwt:refresh:"))
+
+	// 自定义前缀下落键，默认键空间不受影响
+	require.Nil(t, store.Save(context.Background(), _userID, "tk", time.Now().Add(time.Hour).Unix()))
+	assert.Equal(t, int64(1), client.Exists(context.Background(), fmt.Sprintf("jwt:refresh:%d", _userID)).Val())
+	assert.Equal(t, int64(0), client.Exists(context.Background(), fmt.Sprintf("jwt:single:%d", _userID)).Val())
+}

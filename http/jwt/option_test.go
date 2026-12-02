@@ -23,19 +23,11 @@ func TestNewOption_Defaults(t *testing.T) {
 	assert.Equal(t, secret, opt.Secret())
 	assert.NotNil(t, opt.RoleConvert())
 	assert.False(t, opt.SilentMode())
-	assert.Equal(t, time.Duration(0), opt.RefreshDuration())
 	assert.False(t, opt.AllowQueryStringToken())
 	assert.Nil(t, opt.QueryStringTokenPaths())
 	assert.Equal(t, 30*time.Second, opt.Leeway())
 	assert.Nil(t, opt.LegacySecrets())
 	assert.Nil(t, opt.SigningMethods())
-}
-
-func TestNewOption_WithRefreshDuration(t *testing.T) {
-	opt := NewOption([]byte("s"), mockTestRoleConvert,
-		WithRefreshDuration(5*time.Minute),
-	)
-	assert.Equal(t, 5*time.Minute, opt.RefreshDuration())
 }
 
 func TestNewOption_WithSilentMode(t *testing.T) {
@@ -77,13 +69,11 @@ func TestNewOption_WithSigningMethods(t *testing.T) {
 
 func TestNewOption_MultipleOptions(t *testing.T) {
 	opt := NewOption([]byte("s"), mockTestRoleConvert,
-		WithRefreshDuration(5*time.Minute),
 		WithSilentMode(true),
 		WithLeeway(30*time.Second),
 		WithLegacySecrets([]byte("old")),
 		WithSigningMethods("RS256"),
 	)
-	assert.Equal(t, 5*time.Minute, opt.RefreshDuration())
 	assert.True(t, opt.SilentMode())
 	assert.Equal(t, 30*time.Second, opt.Leeway())
 	assert.Equal(t, [][]byte{[]byte("old")}, opt.LegacySecrets())

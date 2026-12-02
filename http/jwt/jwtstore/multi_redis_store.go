@@ -35,8 +35,9 @@ return 1
 `)
 
 type multiRedisStore struct {
-	client   *redis.Client
-	hashFunc jwt.HashFunc
+	client    *redis.Client
+	hashFunc  jwt.HashFunc
+	keyPrefix string // 键前缀（默认 jwt:multi:；refresh 存储用 jwt:refresh: 隔离键空间）
 }
 
 var _ jwt.StatefulStore = (*multiRedisStore)(nil)
@@ -44,8 +45,9 @@ var _ jwt.StatefulStore = (*multiRedisStore)(nil)
 // NewMultiRedisStore 有状态 token 存储
 func NewMultiRedisStore(client *redis.Client, opts ...func(*multiRedisStore)) jwt.StatefulStore {
 	s := &multiRedisStore{
-		client:   client,
-		hashFunc: jwt.DefaultHashFunc,
+		client:    client,
+		hashFunc:  jwt.DefaultHashFunc,
+		keyPrefix: "jwt:multi:",
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -62,8 +64,18 @@ func WithMultiHashFunc(fn jwt.HashFunc) func(*multiRedisStore) {
 	}
 }
 
+// WithMultiKeyPrefix 设置键前缀（默认 jwt:multi:）。refresh token 存储用
+// 独立前缀（如 jwt:refresh:）与访问会话键空间隔离。
+func WithMultiKeyPrefix(prefix string) func(*multiRedisStore) {
+	return func(s *multiRedisStore) {
+		if prefix != "" {
+			s.keyPrefix = prefix
+		}
+	}
+}
+
 func (s *multiRedisStore) getKey(userID uint) string {
-	return fmt.Sprintf("jwt:multi:%d", userID)
+	return fmt.Sprintf("%s%d", s.keyPrefix, userID)
 }
 
 func (s *multiRedisStore) Save(ctx context.Context, userID uint, token string, expireTs int64) error {
