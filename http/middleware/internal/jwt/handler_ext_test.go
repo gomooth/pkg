@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	pkgjwt "github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/xerror"
@@ -23,7 +22,7 @@ func TestHandler_Handle_OptionWithNilRoleConvert(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_ExpiredToken 严重过期的 token 在解析阶段被拒绝，返回 ErrJWTTokenInvalid
@@ -58,7 +57,7 @@ func TestHandler_Handle_ExpiredToken(t *testing.T) {
 	err = h.Handle()
 	assert.NotNil(t, err)
 	// 严重过期的 token 在 ParseTokenWithGinAndOption 阶段就会被拒绝，返回 ErrJWTTokenInvalid
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_StatefulTokenOnStatelessHandler 有状态 token 用于无状态 handler 返回错误
@@ -91,7 +90,7 @@ func TestHandler_Handle_StatefulTokenOnStatelessHandler(t *testing.T) {
 
 	err = h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 	assert.Contains(t, err.Error(), "stateless token required")
 }
 
@@ -376,7 +375,7 @@ func TestStatefulHandler_Handle_ExpiredToken(t *testing.T) {
 	err = h.Handle()
 	assert.NotNil(t, err)
 	// 严重过期的 token 在解析阶段被拒绝
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestStatefulHandler_Handle_WithIdleTTL 有状态会话空闲窗口顺延（token 恒不变）
@@ -460,7 +459,7 @@ func TestStatefulHandler_Handle_OptionWithNilRoleConvert(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestStatefulHandler_Handle_StoreNilButNotSkipCheck 直接构造 statefulHandler，store 为 nil 且 skipCheck=false
@@ -497,7 +496,7 @@ func TestStatefulHandler_Handle_StoreNilButNotSkipCheck(t *testing.T) {
 
 	err = h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 	assert.Contains(t, err.Error(), "store not configured")
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	"github.com/gomooth/xerror"
 
@@ -130,7 +129,7 @@ func (b *TokenBuilder) WithExtendData(key, val string) *TokenBuilder {
 // Build 构建 IToken 实例。若 secret 为空则返回错误。
 func (b *TokenBuilder) Build() (IToken, error) {
 	if len(b.secret) == 0 {
-		return nil, xerror.NewXCode(xcode.ErrJWTSecretNotSet, "jwt: secret must not be empty")
+		return nil, xerror.NewXCode(ErrJWTSecretNotSet, "jwt: secret must not be empty")
 	}
 
 	isStateful := b.statefulHandler != nil
@@ -268,7 +267,7 @@ func (t *token) Refresh() {
 // ToString 转成 token 字符串
 func (t *token) ToString(ctx context.Context) (string, error) {
 	if len(t.secret) == 0 {
-		return "", xerror.NewXCode(xcode.ErrJWTSecretNotSet, "jwt: secret not set")
+		return "", xerror.NewXCode(ErrJWTSecretNotSet, "jwt: secret not set")
 	}
 
 	tokenClaims := jwt.NewWithClaims(t.signingMethod, t.claims)
@@ -281,7 +280,7 @@ func (t *token) ToString(ctx context.Context) (string, error) {
 	// 如果是有状态的
 	if t.claims.Stateful {
 		if t.statefulHandler == nil {
-			return "", xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: stateful store not configured")
+			return "", xerror.NewXCode(ErrJWTTokenInvalid, "jwt: stateful store not configured")
 		}
 		// 落库 TTL：配了空闲窗口则封顶（首个滑动窗口），否则与 claims.exp 一致（旧形态）
 		expireTs := t.claims.ExpiresAt.Unix()

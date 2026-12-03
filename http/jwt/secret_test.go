@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	"github.com/gomooth/xerror"
 	"github.com/stretchr/testify/assert"
@@ -24,15 +23,15 @@ func init() {
 
 func TestNewToken_EmptySecret_XCode(t *testing.T) {
 	_, err := NewTokenBuilder(nil, httpcontext.User{ID: 1, Name: "test"}).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 
 	_, err = NewTokenBuilder([]byte{}, httpcontext.User{ID: 1, Name: "test"}).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 func TestNewStatefulToken_EmptySecret_XCode(t *testing.T) {
 	_, err := NewTokenBuilder(nil, httpcontext.User{ID: 1, Name: "test"}).WithStatefulStore(nil).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 // ---------------------------------------------------------------------------
@@ -145,5 +144,5 @@ func TestParseTokenWithGinAndOption_WrapsError(t *testing.T) {
 	c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid"))
 
 	_, _, err := ParseTokenWithGinAndOption(c, opt)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 }
