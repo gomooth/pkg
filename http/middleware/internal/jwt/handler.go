@@ -3,7 +3,6 @@ package jwt
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/gomooth/framework/telemetry"
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	"github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/xerror"
@@ -49,7 +48,7 @@ func (h *handler) Handle() error {
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: option is empty")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwt: option is empty")
 	}
 
 	_, token, err := jwt.ParseTokenWithGinAndOption(h.ctx, h.opt)
@@ -58,7 +57,7 @@ func (h *handler) Handle() error {
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.WrapWithXCode(err, xcode.ErrJWTTokenInvalid)
+		return xerror.WrapWithXCode(err, jwt.ErrJWTTokenInvalid)
 	}
 
 	if token.IsExpired() {
@@ -66,7 +65,7 @@ func (h *handler) Handle() error {
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "expired"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenExpired, "jwt: token expired")
+		return xerror.NewXCode(jwt.ErrJWTTokenExpired, "jwt: token expired")
 	}
 
 	if token.IsStateful() {
@@ -74,7 +73,7 @@ func (h *handler) Handle() error {
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: stateless token required, use JWTWith middleware")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwt: stateless token required, use JWTWith middleware")
 	}
 
 	user, err := token.GetUser(h.opt.RoleConvert())

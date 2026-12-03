@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/xerror"
 
 	"github.com/gin-gonic/gin"
@@ -43,19 +42,19 @@ func authorizationToken(ctx *gin.Context) string {
 // ParseTokenWithGinAndOption 通过 gin.Context 和选项初始化 token
 func ParseTokenWithGinAndOption(ctx *gin.Context, opt *Option) (string, IToken, error) {
 	if opt == nil || len(opt.Secret()) == 0 {
-		return "", nil, xerror.NewXCode(xcode.ErrJWTSecretNotSet, "jwt: secret not set")
+		return "", nil, xerror.NewXCode(ErrJWTSecretNotSet, "jwt: secret not set")
 	}
 
 	tokenStr := getTokenStrWithPaths(ctx, opt)
 
 	c, err := parseToken(tokenStr, opt.Secret(), opt.LegacySecrets(), opt.Leeway(), opt.SigningMethods())
 	if err != nil {
-		return "", nil, xerror.WrapWithXCode(err, xcode.ErrJWTTokenInvalid)
+		return "", nil, xerror.WrapWithXCode(err, ErrJWTTokenInvalid)
 	}
 
 	// refresh token 不得作为访问凭证（防 typ 混用）
 	if c.Typ == TokenTypeRefresh {
-		return "", nil, xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
+		return "", nil, xerror.NewXCode(ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
 	}
 
 	c.IP = ctx.ClientIP()
@@ -76,7 +75,7 @@ func ParseTokenWithSecret(ctx *gin.Context, secret []byte, legacySecrets ...[]by
 
 	// refresh token 不得作为访问凭证（防 typ 混用）
 	if c.Typ == TokenTypeRefresh {
-		return "", nil, xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
+		return "", nil, xerror.NewXCode(ErrJWTTokenInvalid, "jwt: refresh token cannot be used as access credential")
 	}
 
 	// 通用参数
@@ -126,7 +125,7 @@ func getTokenStrWithPaths(ctx *gin.Context, opt *Option) string {
 
 func parseToken(token string, secret []byte, legacySecrets [][]byte, leeway time.Duration, signingMethods []string) (*claims, error) {
 	if len(secret) == 0 {
-		return nil, xerror.NewXCode(xcode.ErrJWTSecretNotSet, "jwt: secret not set")
+		return nil, xerror.NewXCode(ErrJWTSecretNotSet, "jwt: secret not set")
 	}
 
 	// 先尝试主密钥

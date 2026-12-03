@@ -10,9 +10,9 @@ require (
 	github.com/gin-contrib/sessions v1.1.4
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gomooth/framework v0.1.0
+	github.com/gomooth/framework v0.4.0
 	github.com/gomooth/utils v0.2.0
-	github.com/gomooth/xerror v0.1.0
+	github.com/gomooth/xerror v0.2.0
 	github.com/hashicorp/go-version v1.9.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/redis/go-redis/v9 v9.24.1

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/xerror"
 )
 
@@ -16,25 +15,25 @@ func sanitizePath(component string) error {
 	// 去除首尾空白
 	component = strings.TrimSpace(component)
 	if component == "" {
-		return xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: empty path component after trimming whitespace")
+		return xerror.NewXCode(ErrStoragePathInvalid, "storage: empty path component after trimming whitespace")
 	}
 
 	// 拒绝 null 字节
 	if strings.ContainsRune(component, 0) {
-		return xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: null byte detected in path component: %q", component))
+		return xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: null byte detected in path component: %q", component))
 	}
 
 	cleaned := filepath.Clean(component)
 
 	// 清理后路径不得向上遍历
 	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(os.PathSeparator)) || strings.HasPrefix(cleaned, "../") {
-		return xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: directory traversal detected in path component: %s", component))
+		return xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: directory traversal detected in path component: %s", component))
 	}
 
 	// 检查清理后路径是否与原始路径归一化后一致（允许 ./ 前缀移除）
 	normalizedOriginal := filepath.FromSlash(component)
 	if cleaned != normalizedOriginal && cleaned != strings.TrimPrefix(normalizedOriginal, "."+string(os.PathSeparator)) {
-		return xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: path component was altered during cleaning, possible encoding: %q -> %q", component, cleaned))
+		return xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: path component was altered during cleaning, possible encoding: %q -> %q", component, cleaned))
 	}
 
 	return nil
@@ -47,31 +46,31 @@ func secureJoin(base string, segments ...string) (string, error) {
 
 	// 确保基础目录存在
 	if err := os.MkdirAll(base, 0o755); err != nil {
-		return "", xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: failed to create base directory: %s", err))
+		return "", xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: failed to create base directory: %s", err))
 	}
 
 	// 解析 base 目录的真实路径（消除符号链接）
 	realBase, err := filepath.EvalSymlinks(base)
 	if err != nil {
-		return "", xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: failed to resolve base directory: %s", err))
+		return "", xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: failed to resolve base directory: %s", err))
 	}
 
 	// 解析拼接路径的真实路径
 	// 若路径不存在，向上找到存在的父目录并拼接剩余部分
 	realJoined, err := evalSymlinksPath(joined)
 	if err != nil {
-		return "", xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: failed to resolve path: %s", err))
+		return "", xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: failed to resolve path: %s", err))
 	}
 
 	// 验证真实路径仍在 base 目录下
 	rel, err := filepath.Rel(realBase, realJoined)
 	if err != nil {
-		return "", xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: failed to compute relative path")
+		return "", xerror.NewXCode(ErrStoragePathInvalid, "storage: failed to compute relative path")
 	}
 
 	cleaned := filepath.Clean(rel)
 	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(os.PathSeparator)) {
-		return "", xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: path traversal detected: result escapes base directory")
+		return "", xerror.NewXCode(ErrStoragePathInvalid, "storage: path traversal detected: result escapes base directory")
 	}
 
 	return joined, nil
@@ -152,7 +151,7 @@ func PublicFromUrl(fileURL string, opts ...func(*Option)) IPublicStorage {
 
 func (p *public) withFile(filename string) *public {
 	if len(filename) == 0 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: empty filename")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: empty filename")
 		return p
 	}
 
@@ -171,7 +170,7 @@ func (p *public) withFile(filename string) *public {
 	relPart = strings.TrimLeft(relPart, string(os.PathSeparator))
 	relPart = strings.TrimLeft(relPart, "/")
 	if len(relPart) == 0 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: no valid path component extracted from filename")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: no valid path component extracted from filename")
 		return p
 	}
 
@@ -182,13 +181,13 @@ func (p *public) withFile(filename string) *public {
 func (p *public) setDirsAndName(relPart string) *public {
 	cleaned := filepath.Clean(relPart)
 	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(os.PathSeparator)) || strings.HasPrefix(cleaned, "../") {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, fmt.Sprintf("storage: directory traversal detected in path: %s", relPart))
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, fmt.Sprintf("storage: directory traversal detected in path: %s", relPart))
 		return p
 	}
 
 	pathParts := splitPathParts(filepath.ToSlash(cleaned))
 	if len(pathParts) == 0 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: no valid path components after cleaning")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: no valid path components after cleaning")
 		return p
 	}
 
@@ -211,19 +210,19 @@ func splitPathParts(p string) []string {
 
 func (p *public) withURL(fileURL string) *public {
 	if len(fileURL) == 0 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: empty file URL")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: empty file URL")
 		return p
 	}
 
 	urls := strings.SplitN(fileURL, fmt.Sprintf("%s/", storageRoot), 2)
 	if len(urls) != 2 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: URL does not contain storage root path")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: URL does not contain storage root path")
 		return p
 	}
 
 	relPart := strings.TrimRight(urls[1], "/")
 	if len(relPart) == 0 {
-		p.err = xerror.NewXCode(xcode.ErrStoragePathInvalid, "storage: no valid path component extracted from URL")
+		p.err = xerror.NewXCode(ErrStoragePathInvalid, "storage: no valid path component extracted from URL")
 		return p
 	}
 

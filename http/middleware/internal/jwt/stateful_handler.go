@@ -2,7 +2,6 @@ package jwt
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/xerror"
 
@@ -36,7 +35,7 @@ func (h *statefulHandler) Handle() error {
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: option is empty")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwt: option is empty")
 	}
 
 	if !h.skipCheckStateful && h.store == nil {
@@ -44,7 +43,7 @@ func (h *statefulHandler) Handle() error {
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: stateful token required, but store not configured")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwt: stateful token required, but store not configured")
 	}
 
 	tokenStr, token, err := jwt.ParseTokenWithGinAndOption(h.ctx, h.opt)
@@ -53,7 +52,7 @@ func (h *statefulHandler) Handle() error {
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.WrapWithXCode(err, xcode.ErrJWTTokenInvalid)
+		return xerror.WrapWithXCode(err, jwt.ErrJWTTokenInvalid)
 	}
 
 	if token.IsExpired() {
@@ -61,7 +60,7 @@ func (h *statefulHandler) Handle() error {
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "expired"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenExpired, "jwt: token expired")
+		return xerror.NewXCode(jwt.ErrJWTTokenExpired, "jwt: token expired")
 	}
 
 	if !token.IsStateful() {
@@ -69,7 +68,7 @@ func (h *statefulHandler) Handle() error {
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwt: stateful token required, use JWTStatefulWith middleware")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwt: stateful token required, use JWTStatefulWith middleware")
 	}
 
 	user, err := token.GetUser(h.opt.RoleConvert())

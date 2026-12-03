@@ -2,14 +2,14 @@ package store
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
-
-	"github.com/gomooth/framework/xcode"
-	"github.com/gomooth/xerror"
 )
 
-var ErrorCacheMiss = xerror.NewXCode(xcode.ErrCacheMiss, "cache miss error")
+// ErrorCacheMiss 缓存未命中的内部哨兵：仅用于 errors.Is 判定走回源
+// 路径，不携带业务码、不外达响应。
+var ErrorCacheMiss = errors.New("cache miss")
 
 type ICacheStore interface {
 	// Get 获取缓存，如果未获取到，返回 ErrorCacheMiss 错误

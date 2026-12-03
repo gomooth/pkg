@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	pkgjwt "github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/xerror"
@@ -46,7 +45,7 @@ func TestHandler_Handle_NilOption(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_InvalidToken tests that Handle with an invalid token string returns ErrJWTTokenInvalid
@@ -61,7 +60,7 @@ func TestHandler_Handle_InvalidToken(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_EmptyToken tests that Handle with no token in header returns ErrJWTTokenInvalid
@@ -75,7 +74,7 @@ func TestHandler_Handle_EmptyToken(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_ValidToken tests that Handle with a valid token succeeds
@@ -147,7 +146,7 @@ func TestStatefulHandler_Handle_NilOption(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestStatefulHandler_Handle_NilStoreWithNonSkipCheck tests stateful handler with nil store but not skip check
@@ -157,7 +156,7 @@ func TestStatefulHandler_Handle_NilStoreWithNonSkipCheck(t *testing.T) {
 	h := NewStatefulHandler(c, nil, nil)
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestStatefulHandler_Handle_InvalidToken tests that stateful handler with invalid token returns ErrJWTTokenInvalid
@@ -173,7 +172,7 @@ func TestStatefulHandler_Handle_InvalidToken(t *testing.T) {
 
 	err := h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // TestHandler_Handle_NonStatefulTokenOnStatefulHandler tests that a non-stateful token
@@ -207,7 +206,7 @@ func TestHandler_Handle_NonStatefulTokenOnStatefulHandler(t *testing.T) {
 
 	err = h.Handle()
 	assert.NotNil(t, err)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, pkgjwt.ErrJWTTokenInvalid))
 }
 
 // mockStatefulStore is a mock implementation of StatefulStore for testing

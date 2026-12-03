@@ -11,7 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/httpcontext"
 	"github.com/gomooth/xerror"
 	"github.com/stretchr/testify/assert"
@@ -82,7 +81,7 @@ func (m *mockStatefulStore) Check(ctx context.Context, userID uint, token string
 	if m.store[userID] == token {
 		return nil
 	}
-	return xerror.NewXCode(xcode.ErrJWTTokenRevoked, "mock: token not found or revoked")
+	return xerror.NewXCode(ErrJWTTokenRevoked, "mock: token not found or revoked")
 }
 
 func (m *mockStatefulStore) Remove(ctx context.Context, userID uint, token string) error {
@@ -109,18 +108,18 @@ func (m *mockStatefulStore) Touch(ctx context.Context, userID uint, token string
 
 func TestNewToken_EmptySecret(t *testing.T) {
 	_, err := NewTokenBuilder(nil, httpcontext.User{ID: 1, Name: "test"}).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 
 	_, err = NewTokenBuilder([]byte{}, httpcontext.User{ID: 1, Name: "test"}).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 func TestNewStatefulToken_EmptySecret(t *testing.T) {
 	_, err := NewTokenBuilder(nil, httpcontext.User{ID: 1, Name: "test"}).WithStatefulStore(nil).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 
 	_, err = NewTokenBuilder([]byte{}, httpcontext.User{ID: 1, Name: "test"}).WithStatefulStore(nil).Build()
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +136,7 @@ func TestToken_ToString_NoSecret(t *testing.T) {
 	tokenImpl.secret = nil
 
 	_, err = tokenImpl.ToString(context.Background())
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 func TestToken_ToString_StatefulNoStore(t *testing.T) {
@@ -150,7 +149,7 @@ func TestToken_ToString_StatefulNoStore(t *testing.T) {
 	tokenImpl.statefulHandler = nil
 
 	_, err = tk.ToString(context.Background())
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+	assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 }
 
 func TestToken_ToString_StatefulWithStore(t *testing.T) {
@@ -553,14 +552,14 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 	t.Run("nil option returns error", func(t *testing.T) {
 		c := newTestGinContext()
 		_, _, err := ParseTokenWithGinAndOption(c, nil)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+		assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 	})
 
 	t.Run("empty secret in option returns error", func(t *testing.T) {
 		c := newTestGinContext()
 		opt := NewOption(nil, testRoleConvert)
 		_, _, err := ParseTokenWithGinAndOption(c, opt)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+		assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 	})
 
 	t.Run("invalid token returns error", func(t *testing.T) {
@@ -569,7 +568,7 @@ func TestParseTokenWithGinAndOption(t *testing.T) {
 		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid.token.string"))
 
 		_, _, err := ParseTokenWithGinAndOption(c, opt)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
 	t.Run("with leeway", func(t *testing.T) {
@@ -657,14 +656,14 @@ func TestParseJWTUser(t *testing.T) {
 	t.Run("nil option returns error", func(t *testing.T) {
 		c := newTestGinContext()
 		_, err := ParseJWTUser(c, nil)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
 	t.Run("option with nil roleConvert returns error", func(t *testing.T) {
 		c := newTestGinContext()
 		opt := NewOption(secret, nil)
 		_, err := ParseJWTUser(c, opt)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
 	t.Run("expired token returns error", func(t *testing.T) {
@@ -682,7 +681,7 @@ func TestParseJWTUser(t *testing.T) {
 
 		_, err = ParseJWTUser(c, opt)
 		// The token is expired so parsing fails; it's wrapped as ErrJWTTokenInvalid
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
 	t.Run("invalid token returns error", func(t *testing.T) {
@@ -691,7 +690,7 @@ func TestParseJWTUser(t *testing.T) {
 		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue("invalid.token.string"))
 
 		_, err := ParseJWTUser(c, opt)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid))
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
 	t.Run("silent mode with role convert error returns nil error", func(t *testing.T) {
@@ -745,7 +744,7 @@ func TestParseJWTUser(t *testing.T) {
 
 func TestParseToken_EmptySecret(t *testing.T) {
 	_, err := parseToken("some.token.string", nil, nil, 0, nil)
-	assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+	assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 }
 
 func TestParseToken_InvalidToken(t *testing.T) {
@@ -1024,9 +1023,9 @@ func TestXCodeMessages(t *testing.T) {
 		xcode  interface{ String() string }
 		expect string
 	}{
-		{"ErrJWTSecretNotSet", xcode.ErrJWTSecretNotSet, "JWT 密钥未设置"},
-		{"ErrJWTTokenInvalid", xcode.ErrJWTTokenInvalid, "JWT 令牌无效"},
-		{"ErrJWTTokenExpired", xcode.ErrJWTTokenExpired, "JWT 令牌已过期"},
+		{"ErrJWTSecretNotSet", ErrJWTSecretNotSet, "JWT 密钥未设置"},
+		{"ErrJWTTokenInvalid", ErrJWTTokenInvalid, "JWT 令牌无效"},
+		{"ErrJWTTokenExpired", ErrJWTTokenExpired, "JWT 令牌已过期"},
 	}
 
 	for _, tt := range tests {
@@ -1162,7 +1161,7 @@ func TestNewTokenBuilder(t *testing.T) {
 
 	t.Run("empty secret returns error", func(t *testing.T) {
 		_, err := NewTokenBuilder(nil, httpcontext.User{ID: 1, Name: "test"}).Build()
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTSecretNotSet))
+		assert.True(t, xerror.IsXCode(err, ErrJWTSecretNotSet))
 	})
 
 	t.Run("with extend data", func(t *testing.T) {
@@ -1320,21 +1319,21 @@ func TestParseRejectsRefreshAsAccess(t *testing.T) {
 		c := newTestGinContext()
 		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 		_, err := ParseJWTUser(c, NewOption(secret, testRoleConvert))
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "refresh token 不得作为访问凭证，got %v", err)
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid), "refresh token 不得作为访问凭证，got %v", err)
 	})
 
 	t.Run("ParseTokenWithGinAndOption rejects refresh token", func(t *testing.T) {
 		c := newTestGinContext()
 		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 		_, _, err := ParseTokenWithGinAndOption(c, NewOption(secret, testRoleConvert))
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid), "got %v", err)
 	})
 
 	t.Run("ParseTokenWithSecret rejects refresh token", func(t *testing.T) {
 		c := newTestGinContext()
 		c.Request.Header.Set(AuthorizationHeaderKey, AuthorizationValue(tokenStr))
 		_, _, err := ParseTokenWithSecret(c, secret)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid), "got %v", err)
 	})
 }
 
@@ -1370,13 +1369,13 @@ func TestParseRefreshToken(t *testing.T) {
 
 	t.Run("access token rejected", func(t *testing.T) {
 		_, err := ParseRefreshToken(context.Background(), build(TokenTypeAccess), opt, store)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid), "got %v", err)
 	})
 
 	t.Run("revoked (rotated) refresh rejected", func(t *testing.T) {
 		s := build(TokenTypeRefresh)
 		require.Nil(t, store.Remove(context.Background(), 7, s))
 		_, err := ParseRefreshToken(context.Background(), s, opt, store)
-		assert.True(t, xerror.IsXCode(err, xcode.ErrJWTTokenInvalid), "got %v", err)
+		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid), "got %v", err)
 	})
 }

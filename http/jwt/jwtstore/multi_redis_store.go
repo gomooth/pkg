@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gomooth/framework/xcode"
 	"github.com/gomooth/pkg/http/jwt"
 	"github.com/gomooth/xerror"
 
@@ -80,7 +79,7 @@ func (s *multiRedisStore) getKey(userID uint) string {
 
 func (s *multiRedisStore) Save(ctx context.Context, userID uint, token string, expireTs int64) error {
 	if s.client == nil {
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
 	}
 
 	ttl := time.Until(time.Unix(expireTs, 0))
@@ -91,7 +90,7 @@ func (s *multiRedisStore) Save(ctx context.Context, userID uint, token string, e
 		if err := s.client.ZRemRangeByScore(ctx, key, "0", now).Err(); err != nil {
 			slog.Warn("jwtstore: clean expired tokens failed", slog.String("component", "jwtstore"), slog.Uint64("userID", uint64(userID)), slog.Any("error", err))
 		}
-		return xerror.NewXCode(xcode.ErrJWTTokenExpired, "jwtstore: token already expired before save")
+		return xerror.NewXCode(jwt.ErrJWTTokenExpired, "jwtstore: token already expired before save")
 	}
 
 	key := s.getKey(userID)
@@ -129,7 +128,7 @@ return 1
 
 func (s *multiRedisStore) Check(ctx context.Context, userID uint, token string) error {
 	if s.client == nil {
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
 	}
 
 	key := s.getKey(userID)
@@ -139,7 +138,7 @@ func (s *multiRedisStore) Check(ctx context.Context, userID uint, token string) 
 		return err
 	}
 	if !ok {
-		return xerror.NewXCode(xcode.ErrJWTTokenRevoked, "jwtstore: token not found or revoked")
+		return xerror.NewXCode(jwt.ErrJWTTokenRevoked, "jwtstore: token not found or revoked")
 	}
 	return nil
 }
@@ -167,7 +166,7 @@ return 1
 // Touch 滑动续期：token 有效则原子顺延其空闲窗口至 now+idle，无效静默跳过。
 func (s *multiRedisStore) Touch(ctx context.Context, userID uint, token string, idle time.Duration) error {
 	if s.client == nil {
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
 	}
 
 	if idle <= 0 {
@@ -188,7 +187,7 @@ func (s *multiRedisStore) Touch(ctx context.Context, userID uint, token string, 
 
 func (s *multiRedisStore) Remove(ctx context.Context, userID uint, token string) error {
 	if s.client == nil {
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
 	}
 
 	key := s.getKey(userID)
@@ -198,7 +197,7 @@ func (s *multiRedisStore) Remove(ctx context.Context, userID uint, token string)
 
 func (s *multiRedisStore) Clean(ctx context.Context, userID uint) error {
 	if s.client == nil {
-		return xerror.NewXCode(xcode.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
+		return xerror.NewXCode(jwt.ErrJWTTokenInvalid, "jwtstore: redis client is nil")
 	}
 
 	key := s.getKey(userID)
