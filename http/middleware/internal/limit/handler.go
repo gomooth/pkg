@@ -1,6 +1,7 @@
 package limit
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -23,12 +24,36 @@ func init() {
 	})
 }
 
+// config 限流件行为配置。
+type config struct {
+	// failOpenOnStoreErr 存储错误时放行（限流为软保护，不因存储故障连坐请求可用性）。
+	failOpenOnStoreErr bool
+}
+
+// RateLimiterOption 限流件行为选项。
+type RateLimiterOption func(*config)
+
+// WithFailOpen 存储错误时放行并告警（fail-open）；默认 fail-closed 返回 500。
+func WithFailOpen() RateLimiterOption {
+	return func(cfg *config) { cfg.failOpenOnStoreErr = true }
+}
+
 // RateLimiter 创建限速器中间件
-func RateLimiter(keyFn func(*gin.Context) string, limit *limiter.Limiter) gin.HandlerFunc {
+func RateLimiter(keyFn func(*gin.Context) string, limit *limiter.Limiter, opts ...RateLimiterOption) gin.HandlerFunc {
+	cfg := config{}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	return func(c *gin.Context) {
 		key := keyFn(c)
 		ctx, err := limit.Get(c, key)
 		if err != nil {
+			if cfg.failOpenOnStoreErr {
+				slog.Warn("rate limiter store error, fail-open", "key", key, "err", err)
+				c.Next()
+				return
+			}
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
 				"error": "Internal server error",
 			})
