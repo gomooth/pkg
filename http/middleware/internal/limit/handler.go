@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,14 +14,14 @@ import (
 	"github.com/ulule/limiter/v3"
 )
 
-var (
-	limitRejectedCounter metric.Int64Counter
-)
+// limitRejectedCounter 原子指针：provider 装配期重赋值与请求期读取并发安全。
+var limitRejectedCounter atomic.Pointer[metric.Int64Counter]
 
 func init() {
 	telemetry.OnProviderSet(func() {
 		m := telemetry.Meter("limit")
-		limitRejectedCounter, _ = m.Int64Counter("limit.rejected")
+		c, _ := m.Int64Counter("limit.rejected")
+		limitRejectedCounter.Store(&c)
 	})
 }
 
@@ -60,7 +61,9 @@ func RateLimiter(keyFn func(*gin.Context) string, limit *limiter.Limiter, opts .
 			return
 		}
 		if ctx.Reached {
-			limitRejectedCounter.Add(c.Request.Context(), 1)
+			if p := limitRejectedCounter.Load(); p != nil {
+				(*p).Add(c.Request.Context(), 1)
+			}
 
 			resetAt := time.Unix(ctx.Reset, 0)
 			retryAfter := int64(resetAt.Sub(time.Now()).Seconds())

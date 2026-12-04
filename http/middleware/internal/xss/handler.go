@@ -102,7 +102,7 @@ func (h *handler) filter() gin.HandlerFunc {
 		// 指定了忽略路由，直接跳过
 		for u := range h.skipRoutes {
 			if matchRoute(ctx.FullPath(), u) {
-				h.debugf("xss handler hit skip route, skip\n")
+				h.debugf(ctx, "xss handler hit skip route, skip\n")
 				ctx.Next()
 				return
 			}
@@ -118,7 +118,7 @@ func (h *handler) filter() gin.HandlerFunc {
 				}
 			}
 			if skip {
-				h.debugf("xss handler no global policy, not hit route rule, skip\n")
+				h.debugf(ctx, "xss handler no global policy, not hit route rule, skip\n")
 				ctx.Next()
 				return
 			}
@@ -158,7 +158,7 @@ func (h *handler) filter() gin.HandlerFunc {
 	}
 }
 
-func (h *handler) filterXSS(fullPath, key, val string) string {
+func (h *handler) filterXSS(ctx *gin.Context, fullPath, key, val string) string {
 	isPassword := false
 	for _, s := range h.passwordFieldName {
 		if s == key {
@@ -173,59 +173,59 @@ func (h *handler) filterXSS(fullPath, key, val string) string {
 	for route, item := range h.routePolicies {
 		if matchRoute(fullPath, route) {
 			if _, ok := item.skipField[key]; ok {
-				h.debugf("xss handler hit route skip field, return origin value\n")
+				h.debugf(ctx, "xss handler hit route skip field, return origin value\n")
 				return val
 			}
 
 			fieldPolicy, ok := item.fieldRules[key]
 			if ok && fieldPolicy != nil {
-				h.debugf("xss handler hit route field rule, return sanitize value\n")
+				h.debugf(ctx, "xss handler hit route field rule, return sanitize value\n")
 				return fieldPolicy.Sanitize(val)
 			}
 
 			if item.policy == nil {
-				h.debugf("xss handler hit route rule, none policy, return origin value\n")
+				h.debugf(ctx, "xss handler hit route rule, none policy, return origin value\n")
 				return val
 			}
 
-			h.debugf("xss handler hit route rule, return sanitize value\n")
+			h.debugf(ctx, "xss handler hit route rule, return sanitize value\n")
 			return item.policy.Sanitize(val)
 		}
 	}
 
 	if _, ok := h.skipField[key]; ok {
-		h.debugf("xss handler hit global skip field, return origin value\n")
+		h.debugf(ctx, "xss handler hit global skip field, return origin value\n")
 		return val
 	}
 
 	fieldPolicy, ok := h.fieldRules[key]
 	if ok && fieldPolicy != nil {
-		h.debugf("xss handler hit global field rule, return sanitize value\n")
+		h.debugf(ctx, "xss handler hit global field rule, return sanitize value\n")
 		return fieldPolicy.Sanitize(val)
 	}
 
 	if h.policy == nil {
-		h.debugf("xss handler hit global policy, return sanitize value\n")
+		h.debugf(ctx, "xss handler hit global policy, return sanitize value\n")
 		return val
 	}
 
-	h.debugf("xss handler hit global policy, return sanitize value\n")
+	h.debugf(ctx, "xss handler hit global policy, return sanitize value\n")
 	return h.policy.Sanitize(val)
 }
 
-func (h *handler) debugf(format string, vals ...any) {
+func (h *handler) debugf(ctx *gin.Context, format string, vals ...any) {
 	if h.debug {
-		slog.Debug(fmt.Sprintf(format, vals...), slog.String("component", "xss"))
+		slog.DebugContext(ctx.Request.Context(), fmt.Sprintf(format, vals...), slog.String("component", "xss"))
 	}
 }
 
 func (h *handler) filterQueryString(ctx *gin.Context) error {
 	params := ctx.Request.URL.Query()
-	h.debugf("xss handler input query string: %s\n", params.Encode())
+	h.debugf(ctx, "xss handler input query string: %s\n", params.Encode())
 	for key, items := range params {
 		params.Del(key)
 		for _, val := range items {
-			val = h.filterXSS(ctx.FullPath(), key, val)
+			val = h.filterXSS(ctx, ctx.FullPath(), key, val)
 			if params.Has(key) {
 				params.Add(key, val)
 			} else {
@@ -234,7 +234,7 @@ func (h *handler) filterQueryString(ctx *gin.Context) error {
 		}
 	}
 
-	h.debugf("xss handler output query string: %s\n", params.Encode())
+	h.debugf(ctx, "xss handler output query string: %s\n", params.Encode())
 	ctx.Request.URL.RawQuery = params.Encode()
 	return nil
 }
@@ -267,20 +267,20 @@ func (h *handler) filterJSON(ctx *gin.Context) error {
 		return xerror.Wrap(err, "json decode failed")
 	}
 
-	h.debugf("xss handler input json: %s\n", val)
+	h.debugf(ctx, "xss handler input json: %s\n", val)
 
 	var data any
 	switch val.(type) {
 	case map[string]any:
 		vals := make(map[string]any, 0)
 		for k, v := range val.(map[string]any) {
-			vals[k] = h.filterJsonValue(ctx.FullPath(), k, v)
+			vals[k] = h.filterJsonValue(ctx, ctx.FullPath(), k, v)
 		}
 		data = vals
 	case []any:
 		vals := make([]any, 0)
 		for _, v := range val.([]any) {
-			vals = append(vals, h.filterJsonValue(ctx.FullPath(), "", v))
+			vals = append(vals, h.filterJsonValue(ctx, ctx.FullPath(), "", v))
 		}
 		data = vals
 	default:
@@ -294,27 +294,27 @@ func (h *handler) filterJSON(ctx *gin.Context) error {
 		return xerror.Wrap(err, "json encode failed")
 	}
 
-	h.debugf("xss handler output json: %s\n", bf.String())
+	h.debugf(ctx, "xss handler output json: %s\n", bf.String())
 	ctx.Request.Body = io.NopCloser(&bf)
 	return nil
 }
 
-func (h *handler) filterJsonValue(fullPath, key string, val any) any {
+func (h *handler) filterJsonValue(ctx *gin.Context, fullPath, key string, val any) any {
 	switch val.(type) {
 	case map[string]any:
 		vals := make(map[string]any, 0)
 		for k, v := range val.(map[string]any) {
-			vals[k] = h.filterJsonValue(fullPath, key, v)
+			vals[k] = h.filterJsonValue(ctx, fullPath, key, v)
 		}
 		return vals
 	case []any:
 		vals := make([]any, 0)
 		for _, v := range val.([]any) {
-			vals = append(vals, h.filterJsonValue(fullPath, key, v))
+			vals = append(vals, h.filterJsonValue(ctx, fullPath, key, v))
 		}
 		return vals
 	case string:
-		return h.filterXSS(fullPath, key, val.(string))
+		return h.filterXSS(ctx, fullPath, key, val.(string))
 	default:
 		return val
 	}
@@ -341,7 +341,7 @@ func (h *handler) filterFormData(ctx *gin.Context) error {
 		return xerror.New("request body exceeds size limit")
 	}
 
-	h.debugf("xss handler input x-form-data: %s\n", buf.String())
+	h.debugf(ctx, "xss handler input x-form-data: %s\n", buf.String())
 
 	m, err := url.ParseQuery(buf.String())
 	if err != nil {
@@ -356,7 +356,7 @@ func (h *handler) filterFormData(ctx *gin.Context) error {
 			if decErr != nil {
 				decoded = item
 			}
-			filtered := h.filterXSS(ctx.FullPath(), key, decoded)
+			filtered := h.filterXSS(ctx, ctx.FullPath(), key, decoded)
 			filteredVals = append(filteredVals, url.QueryEscape(filtered))
 		}
 
@@ -368,7 +368,7 @@ func (h *handler) filterFormData(ctx *gin.Context) error {
 		bf.WriteString(strings.Join(filteredVals, "&"+key+"="))
 	}
 
-	h.debugf("xss handler output x-form-data: %s\n", bf.String())
+	h.debugf(ctx, "xss handler output x-form-data: %s\n", bf.String())
 	ctx.Request.Body = io.NopCloser(&bf)
 	return nil
 }
@@ -400,7 +400,7 @@ func (h *handler) filterMultiPartFormData(ctx *gin.Context) error {
 	}
 	reader := multipart.NewReader(body, boundary)
 
-	h.debugf("xss handler enter multi-part-form-data\n")
+	h.debugf(ctx, "xss handler enter multi-part-form-data\n")
 
 	var bf bytes.Buffer
 	for {
@@ -449,7 +449,7 @@ func (h *handler) filterMultiPartFormData(ctx *gin.Context) error {
 			bf.WriteString("\r\n\r\n")
 
 			if _, ok := h.skipField[part.FormName()]; !ok {
-				val = h.filterXSS(ctx.FullPath(), part.FormName(), val)
+				val = h.filterXSS(ctx, ctx.FullPath(), part.FormName(), val)
 			}
 		}
 

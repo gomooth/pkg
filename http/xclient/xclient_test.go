@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,4 +207,42 @@ func TestLoadCertPoolPEM(t *testing.T) {
 	resp, err := client.R().Get(srv.URL)
 	require.NoError(t, err, "PEM 入池后自签服务应放行")
 	assert.Equal(t, http.StatusOK, resp.StatusCode())
+}
+
+// TestNewMetricsCounterReassignRaceFree provider 重赋值与计数读取并发
+// （-race 口径：裸包级变量重赋值形态红，原子指针形态绿）。
+func TestNewMetricsCounterReassignRaceFree(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	telemetry.SetProvider(telemetry.NewProvider(telemetry.WithMeterProvider(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+	)))
+	t.Cleanup(func() { telemetry.SetProvider(nil) })
+
+	client := New()
+	req := client.R()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				countRequest(req, http.StatusOK)
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for j := 0; j < 50; j++ {
+			// 模拟运行期 provider 装配翻转（理论竞态窗口）
+			telemetry.SetProvider(telemetry.NewProvider(telemetry.WithMeterProvider(
+				sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+			)))
+		}
+	}()
+	wg.Wait()
+
+	var rm metricdata.ResourceMetrics
+	require.NoError(t, reader.Collect(context.Background(), &rm))
 }

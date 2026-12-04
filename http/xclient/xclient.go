@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-resty/resty/v2"
@@ -19,14 +20,15 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-var (
-	requestCounter metric.Int64Counter
-)
+// requestCounter 原子指针：provider 装配期重赋值与请求期读取并发安全
+// （裸包级变量重赋值在 -race 下实锤竞态）。
+var requestCounter atomic.Pointer[metric.Int64Counter]
 
 func init() {
 	telemetry.OnProviderSet(func() {
 		m := telemetry.Meter("xclient")
-		requestCounter, _ = m.Int64Counter("http.client.requests")
+		c, _ := m.Int64Counter("http.client.requests")
+		requestCounter.Store(&c)
 	})
 }
 
@@ -174,11 +176,13 @@ func countRequest(r *resty.Request, status int) {
 	if u, err := url.Parse(r.URL); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	requestCounter.Add(r.Context(), 1,
-		metric.WithAttributes(
-			attribute.String("http.request.method", r.Method),
-			attribute.String("server.address", host),
-			attribute.Int("http.response.status_code", status),
-		),
-	)
+	if p := requestCounter.Load(); p != nil {
+		(*p).Add(r.Context(), 1,
+			metric.WithAttributes(
+				attribute.String("http.request.method", r.Method),
+				attribute.String("server.address", host),
+				attribute.Int("http.response.status_code", status),
+			),
+		)
+	}
 }

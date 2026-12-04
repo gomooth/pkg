@@ -223,11 +223,15 @@ func TestFilterXSS_RouteMatching(t *testing.T) {
 	h.policy = h.makePolicy(xss.PolicyStrict)
 
 	// /user should match /user route and sanitize via route policy
-	result := h.filterXSS("/user", "name", "<b>hello</b>")
+	//（ctx 透传形态：真实请求 ctx 供 debugf 链路日志）
+	w := httptest.NewRecorder()
+	gtx, _ := gin.CreateTestContext(w)
+	gtx.Request = httptest.NewRequest(http.MethodPost, "/user", nil)
+	result := h.filterXSS(gtx, "/user", "name", "<b>hello</b>")
 	assert.NotContains(t, result, "<b>")
 
 	// /user-admin should NOT match /user route, falls through to global policy
-	result2 := h.filterXSS("/user-admin", "name", "<b>hello</b>")
+	result2 := h.filterXSS(gtx, "/user-admin", "name", "<b>hello</b>")
 	assert.NotContains(t, result2, "<b>")
 }
 
