@@ -9,7 +9,8 @@ import (
 	"golang.org/x/text/language"
 )
 
-// WithResponseLanguageHeaderKey 设置多国语言 header 参数 key， 默认为 `X-Language`。
+// WithResponseLanguageHeaderKey 设置多国语言协商请求头 key（缺省走
+// RFC 9110 标准头 Accept-Language；仅需要非标准头名时显式传入）。
 // 主要应用于多国语言展示错误信息。
 func WithResponseLanguageHeaderKey(languageHeaderKey string) ResponseOption {
 	return func(o *responseOption) {

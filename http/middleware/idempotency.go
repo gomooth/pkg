@@ -105,7 +105,7 @@ func WithIdempotencyInflightTTL(d time.Duration) IdempotencyOption {
 	return func(cfg *idempotencyConfig) { cfg.inflightTTL = d }
 }
 
-// WithIdempotencyResponder 冲突错误渲染器（缺省 X-Error-Code 头 + JSON 消息，
+// WithIdempotencyResponder 冲突错误渲染器（缺省 Error-Code 头 + JSON 消息，
 // 形态对齐 restful 错误响应核心；模板侧可注入经词条翻译的渲染）。
 func WithIdempotencyResponder(fn func(c *gin.Context, err error)) IdempotencyOption {
 	return func(cfg *idempotencyConfig) { cfg.responder = fn }

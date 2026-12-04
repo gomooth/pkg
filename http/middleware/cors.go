@@ -59,7 +59,7 @@ func WithCORSAllowHeaders(keys ...string) cors.Option {
 //
 //	Authorization, Content-MD5
 //	Link, X-Pagination-Info, X-PaginateTotal-Count, X-More-Resource
-//	X-Error-Code, X-Error-Data
+//	Error-Code, Error-Data
 func WithCORSExposeHeaders(keys ...string) cors.Option {
 	return cors.WithExposeHeaders(keys...)
 }

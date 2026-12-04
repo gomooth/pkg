@@ -53,7 +53,7 @@ func TestIdempotencyReplay(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w2.Code)
 	assert.Equal(t, w1.Body.String(), w2.Body.String())
 	assert.Equal(t, 1, calls, "重复请求不应重执行业务 handler")
-	assert.Empty(t, w2.Header().Get("X-Error-Code"), "回放非错误响应")
+	assert.Empty(t, w2.Header().Get("Error-Code"), "回放非错误响应")
 }
 
 // TestIdempotencyFingerprintMismatch 同键异指纹：409 + 域码 10601。
@@ -72,7 +72,7 @@ func TestIdempotencyFingerprintMismatch(t *testing.T) {
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, newIdemRequest(http.MethodPost, "/submit", "payload-b"))
 	assert.Equal(t, http.StatusConflict, w2.Code)
-	assert.Equal(t, "10601", w2.Header().Get("X-Error-Code"))
+	assert.Equal(t, "10601", w2.Header().Get("Error-Code"))
 }
 
 // TestIdempotencyInProgress 在途键命中：409 + 10602；完成后在途键删除（重试走回放非处理中）。
@@ -94,7 +94,7 @@ func TestIdempotencyInProgress(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, newIdemRequest(http.MethodPost, "/submit", "payload"))
 	assert.Equal(t, http.StatusConflict, w.Code)
-	assert.Equal(t, "10602", w.Header().Get("X-Error-Code"))
+	assert.Equal(t, "10602", w.Header().Get("Error-Code"))
 	assert.Equal(t, 0, calls, "在途请求不应执行业务 handler")
 
 	// 清掉预置键，走正常首次请求：完成后在途键应被删除
@@ -183,7 +183,7 @@ func TestIdempotencyMaxBody(t *testing.T) {
 	w2 := httptest.NewRecorder()
 	r.ServeHTTP(w2, newIdemRequest(http.MethodPost, "/submit", "p"))
 	assert.Equal(t, http.StatusConflict, w2.Code)
-	assert.Equal(t, "10603", w2.Header().Get("X-Error-Code"))
+	assert.Equal(t, "10603", w2.Header().Get("Error-Code"))
 }
 
 // TestIdempotencyRedisErrFailOpen Redis 故障：放行不 500。
@@ -307,5 +307,5 @@ func TestIdempotencyQueryInFingerprint(t *testing.T) {
 	w3 := httptest.NewRecorder()
 	r.ServeHTTP(w3, newIdemRequest(http.MethodPost, "/submit?flag=b", "payload"))
 	assert.Equal(t, http.StatusConflict, w3.Code, "同键异 query 应 409（指纹含查询串）")
-	assert.Equal(t, "10601", w3.Header().Get("X-Error-Code"))
+	assert.Equal(t, "10601", w3.Header().Get("Error-Code"))
 }

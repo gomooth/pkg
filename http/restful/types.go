@@ -3,20 +3,21 @@ package restful
 const (
 	// PageLinkHeaderKey 分页链接响应头键名
 	PageLinkHeaderKey = "Link"
-	// PageInfoHeaderKey 分页信息响应头键名
-	PageInfoHeaderKey = "X-Pagination-Info"
+	// PageInfoHeaderKey 分页信息响应头键名（RFC 6648：新自定义头不带 X- 前缀）
+	PageInfoHeaderKey = "Pagination-Info"
 	// TotalCountHeaderKey 总记录数响应头键名
-	TotalCountHeaderKey = "X-PaginateTotal-Count"
+	TotalCountHeaderKey = "Paginate-Total-Count"
 	// HasMoreHeaderKey 是否有更多数据响应头键名
-	HasMoreHeaderKey = "X-More-Resource"
+	HasMoreHeaderKey = "More-Resource"
 	// NextCursorHeaderKey 下一页游标响应头键名
-	NextCursorHeaderKey = "X-Next-Cursor"
-	// ErrorCodeHeaderKey 错误码响应头键名
-	ErrorCodeHeaderKey = "X-Error-Code"
+	NextCursorHeaderKey = "Next-Cursor"
+	// ErrorCodeHeaderKey 错误码响应头键名（错误码同时进响应体 code 字段）
+	ErrorCodeHeaderKey = "Error-Code"
 	// ErrorDataHeaderKey 错误数据响应头键名
-	ErrorDataHeaderKey = "X-Error-Data"
-	// LangHeaderKey 语言响应头键名
-	LangHeaderKey = "X-Language"
+	ErrorDataHeaderKey = "Error-Data"
+	// LangHeaderKey 语言协商请求头键名（RFC 9110 标准头；值支持
+	// q 权重列表，如 "zh-CN,zh;q=0.9,en;q=0.8"）
+	LangHeaderKey = "Accept-Language"
 )
 
 // IResourceResponse 资源 CRUD 响应

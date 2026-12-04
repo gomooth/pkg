@@ -48,7 +48,7 @@ func TestRetrieve_Success(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "1", body["id"])
@@ -75,7 +75,7 @@ func TestPost_Success(t *testing.T) {
 
 	assert.Equal(t, http.StatusCreated, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "2", body["id"])
@@ -101,7 +101,7 @@ func TestPut_Success(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "updated", body["name"])
@@ -127,7 +127,7 @@ func TestPatch_WithEntity(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "patched", body["name"])
@@ -161,7 +161,7 @@ func TestDelete_WithError(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "delete failed", body["message"])
@@ -180,10 +180,11 @@ func TestWithError_XError(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "bad request", body["message"])
+	assert.Equal(t, float64(10001), body["code"], "错误码应进响应体")
 
 	// Check error code header
 	assert.Equal(t, "10001", w.Header().Get(ErrorCodeHeaderKey))
@@ -197,7 +198,7 @@ func TestWithError_StandardError(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, http.StatusText(http.StatusInternalServerError), body["message"])
@@ -211,7 +212,7 @@ func TestWithError_NilError(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "error not defined", body["message"])
@@ -227,7 +228,7 @@ func TestWithMessage(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "operation successful", body["message"])
@@ -241,7 +242,7 @@ func TestWithMessage_Empty(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "success", body["message"])
@@ -259,7 +260,8 @@ func TestSetHeader_XPrefix(t *testing.T) {
 	// Trigger a response to flush headers
 	r.WithMessage("ok")
 
-	assert.Equal(t, "test-value", w.Header().Get("X-Custom-Header"))
+	// RFC 6648 后 X- 前缀不再放行：严格模式下自定义头被拒
+	assert.Equal(t, "", w.Header().Get("X-Custom-Header"))
 }
 
 func TestSetHeader_LowercaseXPrefix(t *testing.T) {
@@ -269,7 +271,8 @@ func TestSetHeader_LowercaseXPrefix(t *testing.T) {
 	r.SetHeader("x-another-header", "another-value")
 	r.WithMessage("ok")
 
-	assert.Equal(t, "another-value", w.Header().Get("x-Another-Header"))
+	// RFC 6648 后 X- 前缀不再放行：小写形态同被拒
+	assert.Equal(t, "", w.Header().Get("x-Another-Header"))
 }
 
 func TestSetHeader_NonXPrefix_StandardWhitelist(t *testing.T) {
@@ -298,12 +301,12 @@ func TestSetHeader_NonXPrefix_NonWhitelisted_Ignored(t *testing.T) {
 	w, c := newTestContext()
 	r := NewResponse(c)
 
-	// 非白名单且非 X- 前缀的 header 应被忽略
-	r.SetHeader("X-Secret", "secret-value") // X- 前缀应被设置
+	// 严格模式下白名单外一律拒（X- 前缀不再通行，RFC 6648）
+	r.SetHeader("X-Secret", "secret-value")
 	r.SetHeader("Some-Random-Header", "random")
 	r.WithMessage("ok")
 
-	assert.Equal(t, "secret-value", w.Header().Get("X-Secret"))
+	assert.Equal(t, "", w.Header().Get("X-Secret"))
 	assert.Equal(t, "", w.Header().Get("Some-Random-Header"))
 }
 
@@ -543,7 +546,7 @@ func TestWithResponseShowXCode_EmptyShowsAll(t *testing.T) {
 	// 默认空白名单 = 全部可见
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "bad request", body["message"])
@@ -563,7 +566,7 @@ func TestWithResponseShowXCode_OnlyListedVisible(t *testing.T) {
 	r.WithError(xerr)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "bad request", body["message"])
@@ -580,7 +583,7 @@ func TestWithResponseShowXCode_OnlyListedVisible(t *testing.T) {
 	r2.WithError(xerr2)
 	assert.Equal(t, http.StatusBadRequest, w2.Code)
 
-	var body2 map[string]string
+	var body2 map[string]any
 	err = json.Unmarshal(w2.Body.Bytes(), &body2)
 	assert.Nil(t, err)
 	assert.NotContains(t, body2["message"], "sensitive info")
@@ -633,7 +636,7 @@ func TestListWithCursor_NilSlice(t *testing.T) {
 
 func TestWithResponseLanguageHeaderKey(t *testing.T) {
 	w, c := newTestContext()
-	c.Request.Header.Set("X-Language", "en-US")
+	c.Request.Header.Set("Accept-Language", "en-US")
 
 	r := NewResponse(c,
 		WithResponseErrorMsgHandler(
@@ -652,7 +655,7 @@ func TestWithResponseLanguageHeaderKey(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "English error", body["message"])
@@ -682,7 +685,7 @@ func TestWithResponseLanguageHeaderKey_CustomKey(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "custom header error", body["message"])
@@ -712,7 +715,7 @@ func TestWithResponseDefaultLanguage(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "English error message", body["message"])
@@ -765,7 +768,7 @@ func TestWithResponseShowAllXCode_ShowsAllAfterWhitelist(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	// WithResponseShowAllXCode 恢复了默认行为，所有错误码均可见
@@ -782,7 +785,7 @@ func TestWithErrorData_MarshalError(t *testing.T) {
 	r.WithErrorData(errors.New("test"), make(chan int))
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Contains(t, body["message"], "marshal failed")
@@ -811,7 +814,7 @@ func TestResponse_WithErrorData_SizeLimit(t *testing.T) {
 
 func TestDetectLanguage_XLanguageHeader(t *testing.T) {
 	w, c := newTestContext()
-	c.Request.Header.Set("X-Language", "en-US")
+	c.Request.Header.Set("Accept-Language", "en-US")
 
 	r := NewResponse(c,
 		WithResponseErrorMsgHandler(
@@ -830,7 +833,7 @@ func TestDetectLanguage_XLanguageHeader(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "English message", body["message"])
@@ -857,7 +860,7 @@ func TestDetectLanguage_InvalidAcceptLanguage(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	// Invalid Accept-Language should fall back to default language
@@ -880,7 +883,7 @@ func TestDetectLanguage_NoSupportedLanguages(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "raw message", body["message"])
@@ -908,7 +911,7 @@ type msgCtxKey struct{}
 // ctx（挂请求链路 span），而非 Background——经请求级 marker 值比对。
 func TestMsgHandlerReceivesRequestContext(t *testing.T) {
 	w, c := newTestContext()
-	c.Request.Header.Set("X-Language", "en-US")
+	c.Request.Header.Set("Accept-Language", "en-US")
 	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), msgCtxKey{}, "req-marker"))
 
 	var gotMarker any
@@ -927,7 +930,7 @@ func TestMsgHandlerReceivesRequestContext(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	assert.Equal(t, "translated", body["message"])
@@ -938,7 +941,7 @@ func TestMsgHandlerReceivesRequestContext(t *testing.T) {
 
 func TestDetectLanguage_RegionVariantCanonical(t *testing.T) {
 	w, c := newTestContext()
-	c.Request.Header.Set("X-Language", "zh-TW")
+	c.Request.Header.Set("Accept-Language", "zh-TW")
 
 	r := NewResponse(c,
 		WithResponseErrorMsgHandler(
@@ -957,7 +960,7 @@ func TestDetectLanguage_RegionVariantCanonical(t *testing.T) {
 	)
 	r.WithError(xerr)
 
-	var body map[string]string
+	var body map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &body)
 	assert.Nil(t, err)
 	// matcher 的 best 会携带 region 偏好扩展（zh-CN-u-rg-twzzzz）——

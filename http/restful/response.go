@@ -56,7 +56,7 @@ type response struct {
 	visibleErrorCodes []int
 
 	debugError    bool // 调试模式：非 xerror 错误显示原始信息
-	strictHeaders bool // 严格头部模式：仅允许 X- 前缀的自定义头，默认 true
+	strictHeaders bool // 严格头部模式：仅白名单标准头放行，默认 true
 }
 
 var _ IResponse = (*response)(nil)
@@ -103,18 +103,23 @@ func NewResponse(ctx *gin.Context, opts ...ResponseOption) IResponse {
 }
 
 // allowedStandardHeaders 严格模式下允许设置的标准 HTTP 头白名单
+// （RFC 6648 后 X- 前缀不再是「自定义头」通行证——严格模式仅白名单放行，
+// 自定义头显式走非严格选项）
 var allowedStandardHeaders = map[string]bool{
 	"Content-Type":        true,
 	"Content-Disposition": true,
 	"Location":            true,
 	"Cache-Control":       true,
 	"Authorization":       true, // 凭证响应头（消费者自定义回发场景）
+	"Retry-After":         true,
+	"traceparent":         true, // W3C TraceContext 回写（httpserver 注入）
 }
 
 // SetHeader 设置响应头
 func (r *response) SetHeader(key, value string) IResponse {
-	// 严格模式下，仅允许 X- 前缀自定义头和白名单内的标准头
-	if r.strictHeaders && !strings.HasPrefix(key, "X-") && !strings.HasPrefix(key, "x-") && !allowedStandardHeaders[key] {
+	// 严格模式下仅白名单标准头放行（RFC 6648：X- 前缀不再是自定义头
+	// 通行证——自定义头走 WithResponseNonStrictHeaders 显式放行）
+	if r.strictHeaders && !allowedStandardHeaders[key] {
 		return r
 	}
 
@@ -350,10 +355,11 @@ func (r *response) WithError(err error) {
 
 	var e xerror.XError
 	if errors.As(err, &e) {
-		// 设置错误码，方便前端使用
+		// 错误码进响应体（主通道）+ 响应头（辅助，存量头消费习惯）
 		r.ctx.Header(ErrorCodeHeaderKey, strconv.Itoa(e.ErrorCode()))
 
 		r.ctx.AbortWithStatusJSON(e.HttpStatus(), gin.H{
+			"code":    e.ErrorCode(),
 			"message": r.getErrorMsg(e),
 		})
 		return
