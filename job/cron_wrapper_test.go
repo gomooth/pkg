@@ -577,7 +577,7 @@ func TestLogf_WithLogger(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		job := commandJob{jobName: "log-test", log: logger}
-		job.logf("debug", "debug message %d", 1)
+		job.logf(context.Background(), "debug", "debug message %d", 1)
 		assert.Contains(t, buf.String(), "debug message 1")
 	})
 
@@ -585,7 +585,7 @@ func TestLogf_WithLogger(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		job := commandJob{jobName: "log-test", log: logger}
-		job.logf("info", "info message %d", 2)
+		job.logf(context.Background(), "info", "info message %d", 2)
 		assert.Contains(t, buf.String(), "info message 2")
 	})
 
@@ -593,7 +593,7 @@ func TestLogf_WithLogger(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		job := commandJob{jobName: "log-test", log: logger}
-		job.logf("warn", "warn message %d", 3)
+		job.logf(context.Background(), "warn", "warn message %d", 3)
 		assert.Contains(t, buf.String(), "warn message 3")
 	})
 
@@ -601,7 +601,7 @@ func TestLogf_WithLogger(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		job := commandJob{jobName: "log-test", log: logger}
-		job.logf("error", "error message %d", 4)
+		job.logf(context.Background(), "error", "error message %d", 4)
 		assert.Contains(t, buf.String(), "error message 4")
 	})
 
@@ -609,7 +609,7 @@ func TestLogf_WithLogger(t *testing.T) {
 		var buf bytes.Buffer
 		logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		job := commandJob{jobName: "log-test", log: logger}
-		job.logf("err", "err alias message")
+		job.logf(context.Background(), "err", "err alias message")
 		assert.Contains(t, buf.String(), "err alias message")
 	})
 }
@@ -618,35 +618,35 @@ func TestLogf_WithoutLogger(t *testing.T) {
 	t.Run("no panic with nil logger debug", func(t *testing.T) {
 		job := commandJob{jobName: "log-test", log: nil}
 		assert.NotPanics(t, func() {
-			job.logf("debug", "no logger debug")
+			job.logf(context.Background(), "debug", "no logger debug")
 		})
 	})
 
 	t.Run("no panic with nil logger info", func(t *testing.T) {
 		job := commandJob{jobName: "log-test", log: nil}
 		assert.NotPanics(t, func() {
-			job.logf("info", "no logger info")
+			job.logf(context.Background(), "info", "no logger info")
 		})
 	})
 
 	t.Run("no panic with nil logger warn", func(t *testing.T) {
 		job := commandJob{jobName: "log-test", log: nil}
 		assert.NotPanics(t, func() {
-			job.logf("warn", "no logger warn")
+			job.logf(context.Background(), "warn", "no logger warn")
 		})
 	})
 
 	t.Run("no panic with nil logger error", func(t *testing.T) {
 		job := commandJob{jobName: "log-test", log: nil}
 		assert.NotPanics(t, func() {
-			job.logf("error", "no logger error")
+			job.logf(context.Background(), "error", "no logger error")
 		})
 	})
 
 	t.Run("no panic with nil logger err alias", func(t *testing.T) {
 		job := commandJob{jobName: "log-test", log: nil}
 		assert.NotPanics(t, func() {
-			job.logf("err", "no logger err")
+			job.logf(context.Background(), "err", "no logger err")
 		})
 	})
 }

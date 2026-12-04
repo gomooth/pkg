@@ -15,7 +15,7 @@ import (
 func RESTFul(version string) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		if err := restful.New(ctx, version).Handle(); err != nil {
-			slog.Warn("not support accept", slog.String("component", "restful"), slog.String("error", err.Error()))
+			slog.WarnContext(ctx.Request.Context(), "not support accept", slog.String("component", "restful"), slog.String("error", err.Error()))
 			_ = ctx.AbortWithError(http.StatusBadRequest, xerror.NewXCode(xcode.RequestParamError, "not support accept"))
 			return
 		}
@@ -43,7 +43,7 @@ func RESTFulWithIgnores(version string, ignorePaths ...IgnorePath) gin.HandlerFu
 		}
 
 		if err := restful.New(ctx, version).Handle(); err != nil {
-			slog.Warn("not support accept", slog.String("component", "restful"), slog.String("error", err.Error()))
+			slog.WarnContext(ctx.Request.Context(), "not support accept", slog.String("component", "restful"), slog.String("error", err.Error()))
 			_ = ctx.AbortWithError(http.StatusBadRequest, xerror.NewXCode(xcode.RequestParamError, "not support accept"))
 			return
 		}

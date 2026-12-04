@@ -112,7 +112,7 @@ func getTokenStrWithPaths(ctx *gin.Context, opt *Option) string {
 			}
 		} else {
 			// 全局开放模式：打印安全警告
-			slog.Warn("jwt: token received via query string without path restriction, consider using WithAllowQueryStringToken with paths to limit",
+			slog.WarnContext(ctx.Request.Context(), "jwt: token received via query string without path restriction, consider using WithAllowQueryStringToken with paths to limit",
 				slog.String("component", "jwt"),
 				slog.String("path", ctx.Request.URL.Path),
 			)

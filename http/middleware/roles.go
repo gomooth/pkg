@@ -16,7 +16,7 @@ func WithRole(role httpcontext.IRole, roles ...httpcontext.IRole) gin.HandlerFun
 	return func(ctx *gin.Context) {
 		svrCtx, err := httpcontext.Parse(ctx)
 		if err != nil {
-			slog.Error("role check failed: context convert failed", slog.String("component", "role"), slog.String("error", err.Error()))
+			slog.ErrorContext(ctx.Request.Context(), "role check failed: context convert failed", slog.String("component", "role"), slog.String("error", err.Error()))
 			_ = ctx.AbortWithError(http.StatusForbidden, xerror.NewXCode(xcode.Forbidden, "context convert failed"))
 			return
 		}
@@ -30,7 +30,7 @@ func WithRole(role httpcontext.IRole, roles ...httpcontext.IRole) gin.HandlerFun
 			}
 		}
 		if !isRole {
-			slog.Warn("role check failed: insufficient permissions", slog.String("component", "role"))
+			slog.WarnContext(ctx.Request.Context(), "role check failed: insufficient permissions", slog.String("component", "role"))
 			_ = ctx.AbortWithError(http.StatusForbidden, xerror.NewXCode(xcode.Forbidden, "role error"))
 			return
 		}
@@ -70,7 +70,7 @@ func RoleFuncAbort(handler gin.HandlerFunc, role httpcontext.IRole, roles ...htt
 	return func(ctx *gin.Context) {
 		htx, err := httpcontext.Parse(ctx)
 		if err != nil {
-			slog.Error("role check failed: context convert failed", slog.String("component", "role"), slog.String("error", err.Error()))
+			slog.ErrorContext(ctx.Request.Context(), "role check failed: context convert failed", slog.String("component", "role"), slog.String("error", err.Error()))
 			ctx.AbortWithStatus(http.StatusForbidden)
 			return
 		}
@@ -90,7 +90,7 @@ func RoleFuncAbort(handler gin.HandlerFunc, role httpcontext.IRole, roles ...htt
 			return
 		}
 
-		slog.Warn("role check failed: insufficient permissions, aborting", slog.String("component", "role"))
+		slog.WarnContext(ctx.Request.Context(), "role check failed: insufficient permissions, aborting", slog.String("component", "role"))
 		ctx.AbortWithStatus(http.StatusForbidden)
 	}
 }

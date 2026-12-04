@@ -149,7 +149,7 @@ func (h *handler) filter() gin.HandlerFunc {
 					logMsg = unwrapped.Error()
 				}
 			}
-			slog.Error("xss handler error", slog.String("component", "xss"), slog.String("error", logMsg))
+			slog.ErrorContext(ctx.Request.Context(), "xss handler error", slog.String("component", "xss"), slog.String("error", logMsg))
 			_ = ctx.AbortWithError(http.StatusBadRequest, fmt.Errorf("request content filtered"))
 			return
 		}

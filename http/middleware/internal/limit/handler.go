@@ -50,7 +50,7 @@ func RateLimiter(keyFn func(*gin.Context) string, limit *limiter.Limiter, opts .
 		ctx, err := limit.Get(c, key)
 		if err != nil {
 			if cfg.failOpenOnStoreErr {
-				slog.Warn("rate limiter store error, fail-open", "key", key, "err", err)
+				slog.WarnContext(c.Request.Context(), "rate limiter store error, fail-open", "key", key, "err", err)
 				c.Next()
 				return
 			}
