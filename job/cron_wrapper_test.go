@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/robfig/cron/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
@@ -802,4 +804,76 @@ func TestCommandJob_Run_FailedSaverPanicIsolated(t *testing.T) {
 	require.True(t, ok, "应有 result 维度")
 	assert.Equal(t, "error", result.AsString(), "应为 error 计数（非 panic 双计）")
 	assert.Equal(t, int64(1), runTotal.DataPoints[0].Value)
+}
+
+// captureHandler 捕获日志调用与传播 ctx 的测试 handler：断言 panic 日志经
+// ErrorContext 携带 span 上下文（trace_id 传播的直证形态）。
+type captureHandler struct {
+	entries []captureEntry
+}
+
+type captureEntry struct {
+	ctx    context.Context
+	record slog.Record
+}
+
+func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *captureHandler) Handle(ctx context.Context, r slog.Record) error {
+	h.entries = append(h.entries, captureEntry{ctx: ctx, record: r.Clone()})
+	return nil
+}
+
+func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *captureHandler) WithGroup(string) slog.Handler      { return h }
+
+func TestCronJob_PanicLogsStackAndTrace(t *testing.T) {
+	recorder := setupSpanRecorder(t)
+
+	h := &captureHandler{}
+	job := &commandJob{
+		jobName: "test-panic-log",
+		job: &mockCommandJob{
+			runFunc: func(context.Context, ...string) error { panic("boom") },
+		},
+		maxRetry: 0,
+		log:      slog.New(h),
+	}
+
+	job.Run()
+
+	// 日志形态：panic 值 + stack 属性 + ErrorContext 传播的 span ctx
+	var panicEntry *captureEntry
+	for i := range h.entries {
+		if h.entries[i].record.Level == slog.LevelError && strings.Contains(h.entries[i].record.Message, "panic") {
+			panicEntry = &h.entries[i]
+		}
+	}
+	require.NotNil(t, panicEntry, "应有 panic 的 Error 级日志")
+
+	var hasPanicVal, hasStack bool
+	panicEntry.record.Attrs(func(a slog.Attr) bool {
+		if a.Key == "panic" && a.Value.String() == "boom" {
+			hasPanicVal = true
+		}
+		if a.Key == "stack" && strings.Contains(a.Value.String(), "goroutine") {
+			hasStack = true
+		}
+		return true
+	})
+	assert.True(t, hasPanicVal, "panic 日志应含 panic 值属性")
+	assert.True(t, hasStack, "panic 日志应含堆栈属性")
+
+	sc := trace.SpanContextFromContext(panicEntry.ctx)
+	assert.True(t, sc.IsValid(), "panic 日志的 ctx 应携带有效 span（ErrorContext 传播）")
+
+	// span 形态：job span 状态 Error
+	var span sdktrace.ReadOnlySpan
+	for _, s := range recorder.Ended() {
+		if s.Name() == "test-panic-log" {
+			span = s
+		}
+	}
+	require.NotNil(t, span, "job 轮次 span 应存在")
+	assert.Equal(t, codes.Error, span.Status().Code, "panic 轮次 span 状态应为 Error")
 }

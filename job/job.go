@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/gomooth/framework/retry"
@@ -55,10 +56,22 @@ func (j commandJob) Run() {
 	// 指标归因；真正的 panic 源（job 执行体）都在 span 创建之后，恢复覆盖不变）
 	defer func() {
 		if r := recover(); r != nil {
+			// span 标记：panic 轮次的链路侧错误可见（RecordError 事件 +
+			// Error 状态；注册序在本 defer 先于 span.End() 执行，覆盖有效）
+			span.RecordError(fmt.Errorf("panic: %v", r))
+			span.SetStatus(codes.Error, fmt.Sprintf("panic: %v", r))
 			if j.panicHandler != nil {
 				j.panicHandler(r)
 			} else {
-				j.logf("error", "[job] %s panic: %v", j.jobName, r)
+				// ErrorContext：ctx 即轮次 span ctx——链路开启时行尾自动
+				// 带 trace_id/span_id；stack 供 panic 现场回溯
+				msg := "[job] " + j.jobName + " panic"
+				attrs := []any{"panic", r, "stack", string(debug.Stack())}
+				if j.log != nil {
+					j.log.ErrorContext(ctx, msg, attrs...)
+				} else {
+					slog.ErrorContext(ctx, msg, attrs...)
+				}
 			}
 			// panic 轮归因：计入 job.run.total{result=panic}
 			recordJobRun(ctx, j.jobName, "panic", time.Since(start))
