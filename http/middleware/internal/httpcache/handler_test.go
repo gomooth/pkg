@@ -725,6 +725,79 @@ func TestReplyWithCacheRestoresHeadersOverRealServer(t *testing.T) {
 }
 
 // -------------------------------------------------------------------
+// Regression: cache replay must deterministically replace same-key headers
+// -------------------------------------------------------------------
+
+// TestReplyWithCacheReplacesEagerlySetHeaderOverRealServer 缓存命中回放对
+// 同键响应头是确定性替换而非追加：挂载在 httpcache 之前的外部中间件（如
+// gin-contrib/cors）可能在请求期就急切写入同键响应头，且该头已随回源
+// 响应捕获进缓存——回放若用纯 Add 叠加，客户端会收到重复头。同用例一并
+// 断言多值头在替换语义下仍完整还原（替换与多值恢复须同时达成）。
+//
+// 同 TestReplyWithCacheRestoresHeadersOverRealServer 的纪律：走
+// httptest.NewServer 真网络栈，以客户端实际收到的响应为准。
+func TestReplyWithCacheReplacesEagerlySetHeaderOverRealServer(t *testing.T) {
+	callCount := 0
+	mw, _ := newTestMiddleware(t,
+		WithRoutePolicy("/api/cors", false),
+	)
+
+	// 急切写头中间件：挂载在 httpcache 之前、请求进入即写同键响应头
+	// （不待 handler 输出），形态对齐 gin-contrib/cors 的实际行为
+	eagerHeader := func(c *gin.Context) {
+		c.Writer.Header().Add("Access-Control-Allow-Origin", "*")
+		c.Next()
+	}
+
+	r := gin.New()
+	r.Use(eagerHeader)
+	r.Use(mw)
+	r.GET("/api/cors", func(c *gin.Context) {
+		callCount++
+		// 多值头：缓存回放须完整还原全部取值
+		c.Writer.Header().Add("X-Multi-Value", "alpha")
+		c.Writer.Header().Add("X-Multi-Value", "beta")
+		c.JSON(http.StatusOK, gin.H{"count": callCount})
+	})
+
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+
+	client := srv.Client()
+
+	// 首次请求：未命中缓存，走 origin handler 并落缓存；急切头单值送达
+	resp1, err := client.Get(srv.URL + "/api/cors")
+	require.NoError(t, err)
+	body1, err := io.ReadAll(resp1.Body)
+	resp1.Body.Close()
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, resp1.StatusCode)
+	assert.Equal(t, []string{"*"}, resp1.Header.Values("Access-Control-Allow-Origin"),
+		"回源响应的急切头应单值")
+	assert.Equal(t, []string{"alpha", "beta"}, resp1.Header.Values("X-Multi-Value"))
+
+	// 等待缓存写入落定（沿用本文件既有用例的节奏约定）
+	time.Sleep(50 * time.Millisecond)
+
+	// 第二次请求：命中缓存回放——缓存的同键头须替换本次急切写入的头，
+	// 而非叠加出重复值
+	resp2, err := client.Get(srv.URL + "/api/cors")
+	require.NoError(t, err)
+	body2, err := io.ReadAll(resp2.Body)
+	resp2.Body.Close()
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, resp2.StatusCode)
+	assert.Equal(t, []string{"*"}, resp2.Header.Values("Access-Control-Allow-Origin"),
+		"缓存回放须确定性替换急切写入的同键头，不得叠加出重复头")
+	assert.Equal(t, []string{"alpha", "beta"}, resp2.Header.Values("X-Multi-Value"),
+		"多值头缓存回放须完整还原全部取值")
+	assert.Equal(t, string(body1), string(body2), "回放响应体应与缓存响应体一致")
+	assert.Equal(t, 1, callCount, "第二次请求应命中缓存，origin handler 不应再次执行")
+}
+
+// -------------------------------------------------------------------
 // Helper: withStore injects a custom ICacheStore
 // -------------------------------------------------------------------
 func withStore(s store.ICacheStore) Option {

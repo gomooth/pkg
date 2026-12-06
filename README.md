@@ -105,6 +105,23 @@ pkg/
 - **中间件模式**：`middleware` 提供可插拔的 Gin 中间件
 - **委托模式（Delegate Pattern）**：遥测委托 OTel 全局 Provider（framework/telemetry）
 
+## 测试
+
+```bash
+go test ./...                 # 常规回归（默认形态，不含竞态检测）
+go test -race ./...           # 全量竞态档
+go test -race ./http/...      # 单域竞态档（按改动域收窄）
+go test ./<pkg>/... -count=2  # 复跑幂等档（守护包级状态跨运行残留）
+```
+
+`-race` 竞态检测的 CPU 与耗时开销显著高于常规档，不作为默认门禁，按需在本地补跑。建议补跑的时机：
+
+- 改动并发路径：共享计数器/原子指针、singleflight、goroutine 生命周期、锁边界、中间件共享状态
+- 引入新的后台 goroutine、定时器或与共享存储（Redis、包级内存 map）交互的读写位置
+- 发版前建议全量竞态档跑一次
+
+竞态档与 `-count=2` 复跑档互补：前者抓数据竞态，后者抓跨运行的包级状态残留。
+
 ## License
 
 MIT

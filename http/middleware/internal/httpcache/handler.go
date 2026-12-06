@@ -347,9 +347,18 @@ func (h *handler) getCacheKey(key string) string {
 
 func (h *handler) replyWithCache(c *gin.Context, respCache *store.CachedResponse) {
 	// 缓存头必须先写后发送状态：net/http 语义规定 WriteHeader 之后对
-	// 头 map 的修改不再写入响应。多值头用 Add 逐值还原，避免相互覆盖。
+	// 头 map 的修改不再写入响应。
+	//
+	// 恢复语义=确定性替换：挂载在本中间件之前的外部组件（如
+	// gin-contrib/cors）可能在请求期就急切写入同键响应头，且该头已随
+	// 回源响应捕获进缓存——纯 Add 会叠加出重复头。故回放前先 Del 同键、
+	// 再逐值 Add 还原多值。选 Del+Add 而非整段下标赋值 Header()[key]=values：
+	// 两者同为替换，但 Del/Add 均经 textproto 键规范化（下标赋值绕过规范
+	// 化，非规范键将逃过 Get/Values 的规范查找），且逐值 Add 落成新 slice、
+	// 不与缓存对象的头切片共享底层引用。
 	if !h.withoutResponseHeader {
 		for key, values := range respCache.Header {
+			c.Writer.Header().Del(key)
 			for _, val := range values {
 				c.Writer.Header().Add(key, val)
 			}
