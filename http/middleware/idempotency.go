@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -238,12 +239,12 @@ func Idempotency(client *redis.Client, opts ...IdempotencyOption) gin.HandlerFun
 		c.Writer = cw
 		c.Next()
 
-		// 在途键无论成败即删（TTL 仅崩溃残留兜底）
-		if err := client.Del(ctx, inflightKey).Err(); err != nil {
-			slog.WarnContext(ctx, "idempotency inflight cleanup failed", "err", err)
-		}
-
+		// skip 状态（缺省 401）不写记录：在途键删除后同键重试将重新执行
+		// 业务。取舍——鉴权结果时效性强于幂等回放：401 可能因凭据/角色
+		// 变化而转允许，缓存失败响应会把过期失败钉进窗口（防自我 401
+		// 重放与缓存污染的既有语义维持不变）。
 		if _, skip := cfg.skipStatus[cw.Status()]; skip {
+			releaseIdemInflight(ctx, client, inflightKey)
 			return
 		}
 
@@ -261,12 +262,26 @@ func Idempotency(client *redis.Client, opts ...IdempotencyOption) gin.HandlerFun
 		payload, err := json.Marshal(rec)
 		if err != nil {
 			slog.WarnContext(ctx, "idempotency record marshal failed", "err", err)
+			releaseIdemInflight(ctx, client, inflightKey)
 			return
 		}
+		// 记录先行：写入即占位，窗口内同键重试读 record 命中即回放首个响应。
+		// 若先删在途再写记录，两命令之间会留「无在途无记录」窗口，窗口内
+		// 重试将重新执行业务（重复副作用）。
 		if err := client.Set(ctx, recordKey, payload, cfg.window).Err(); err != nil {
 			// 响应已发出：仅告警，幂等保证失效窗口留痕
 			slog.WarnContext(ctx, "idempotency record write failed", "err", err)
 		}
+
+		// 在途键无论成败即删（TTL 仅崩溃残留兜底）；删于记录写入之后
+		releaseIdemInflight(ctx, client, inflightKey)
+	}
+}
+
+// releaseIdemInflight 删除在途键（TTL 仅作崩溃残留兜底；删除失败仅告警）。
+func releaseIdemInflight(ctx context.Context, client *redis.Client, key string) {
+	if err := client.Del(ctx, key).Err(); err != nil {
+		slog.WarnContext(ctx, "idempotency inflight cleanup failed", "err", err)
 	}
 }
 

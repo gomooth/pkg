@@ -309,3 +309,82 @@ func TestIdempotencyQueryInFingerprint(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w3.Code, "同键异 query 应 409（指纹含查询串）")
 	assert.Equal(t, "10601", w3.Header().Get("Error-Code"))
 }
+
+// inWindowRetryHook 在首个请求的 DEL inflight 落地后、中间件发出下一条命令
+// （写记录）前，同步注入一次同键重试。钩子本身即屏障：中间件 goroutine
+// 阻塞在钩子内，重试被钉死在「在途已删、记录未写」的窗口内执行——
+// 无 sleep、无竞猜，窗口是确定性构造出来的。
+type inWindowRetryHook struct {
+	inflightKey string
+	retry       func()
+	fired       bool
+}
+
+func (h *inWindowRetryHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *inWindowRetryHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *inWindowRetryHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if h.matchInflightDel(cmd) {
+			err := next(ctx, cmd) // DEL 先落地：在途键自此不存在
+			if !h.fired {
+				h.fired = true
+				h.retry() // 中间件仍阻塞在本钩子内：重试恰发生在窗口内
+			}
+			return err
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func (h *inWindowRetryHook) matchInflightDel(cmd redis.Cmder) bool {
+	args := cmd.Args()
+	if len(args) != 2 {
+		return false
+	}
+	name, _ := args[0].(string)
+	key, _ := args[1].(string)
+	return strings.EqualFold(name, "del") && key == h.inflightKey
+}
+
+// TestIdempotencyRecordWriteCoversInflightWindow 记录写入必须先于在途键删除：
+// 若先删在途再写记录，两条命令之间存在「无在途无记录」窗口，窗口内同键
+// 重试会重新执行业务（重复副作用）。构造：经 go-redis 钩子拦截首个请求的
+// DEL inflight——DEL 落地后、中间件继续（写记录）前同步注入同键重试——
+// 此刻重试要么读到已写记录回放首个响应，要么（倒序时）读到空记录重新执行。
+func TestIdempotencyRecordWriteCoversInflightWindow(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	retryClient := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = client.Close(); _ = retryClient.Close() })
+
+	calls := 0
+	r := gin.New()
+	r.POST("/submit", Idempotency(client), func(c *gin.Context) {
+		calls++
+		c.String(http.StatusOK, "first-ok")
+	})
+
+	var retryW *httptest.ResponseRecorder
+	hook := &inWindowRetryHook{
+		inflightKey: "idem:inflight:app1:POST:/submit:k1",
+		retry: func() {
+			retryW = httptest.NewRecorder()
+			r.ServeHTTP(retryW, newIdemRequest(http.MethodPost, "/submit", "payload"))
+		},
+	}
+	client.AddHook(hook)
+
+	w1 := httptest.NewRecorder()
+	r.ServeHTTP(w1, newIdemRequest(http.MethodPost, "/submit", "payload"))
+	require.Equal(t, http.StatusOK, w1.Code)
+	require.Equal(t, "first-ok", w1.Body.String())
+
+	require.NotNil(t, retryW, "窗口内重试应被注入（DEL inflight 钩子命中）")
+	assert.Equal(t, 1, calls, "窗口内同键重试应回放首个响应而非重执行业务 handler")
+	assert.Equal(t, http.StatusOK, retryW.Code)
+	assert.Equal(t, w1.Body.String(), retryW.Body.String(), "窗口内重试应回放首个响应（逐字节一致）")
+}

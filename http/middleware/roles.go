@@ -47,8 +47,10 @@ func RoleFunc(handler gin.HandlerFunc, role httpcontext.IRole, roles ...httpcont
 	return func(ctx *gin.Context) {
 		if htx, err := httpcontext.Parse(ctx); err == nil {
 			isRole := false
-			roles = append([]httpcontext.IRole{role}, roles...)
-			for _, r := range roles {
+			// 局部变量承接：重赋闭包捕获的 roles 会使其逐请求增长（无界），
+			// 形态对齐 WithRole / RoleFuncAbort
+			rs := append([]httpcontext.IRole{role}, roles...)
+			for _, r := range rs {
 				if htx.IsRole(r) {
 					isRole = true
 					break
