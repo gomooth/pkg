@@ -2,6 +2,7 @@ package httpcache
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,21 +23,34 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// 计数器原子指针：provider 装配期回调重赋值与请求热路径读取并发安全。
 var (
-	httpCacheHitCounter   metric.Int64Counter
-	httpCacheMissCounter  metric.Int64Counter
-	httpCacheWriteCounter metric.Int64Counter
-	httpCacheErrorCounter metric.Int64Counter
+	httpCacheHitCounter   atomic.Pointer[metric.Int64Counter]
+	httpCacheMissCounter  atomic.Pointer[metric.Int64Counter]
+	httpCacheWriteCounter atomic.Pointer[metric.Int64Counter]
+	httpCacheErrorCounter atomic.Pointer[metric.Int64Counter]
 )
 
 func init() {
 	telemetry.OnProviderSet(func() {
 		m := telemetry.Meter("httpcache")
-		httpCacheHitCounter, _ = m.Int64Counter("cache.httpcache.hit")
-		httpCacheMissCounter, _ = m.Int64Counter("cache.httpcache.miss")
-		httpCacheWriteCounter, _ = m.Int64Counter("cache.httpcache.write")
-		httpCacheErrorCounter, _ = m.Int64Counter("cache.httpcache.error")
+		hit, _ := m.Int64Counter("cache.httpcache.hit")
+		httpCacheHitCounter.Store(&hit)
+		miss, _ := m.Int64Counter("cache.httpcache.miss")
+		httpCacheMissCounter.Store(&miss)
+		write, _ := m.Int64Counter("cache.httpcache.write")
+		httpCacheWriteCounter.Store(&write)
+		errCounter, _ := m.Int64Counter("cache.httpcache.error")
+		httpCacheErrorCounter.Store(&errCounter)
 	})
+}
+
+// addCount 计数写入（恒 +1）：原子指针取值快照，热路径零锁；
+// 计数与维度语义不变。
+func addCount(p *atomic.Pointer[metric.Int64Counter], ctx context.Context, attrs ...metric.AddOption) {
+	if c := p.Load(); c != nil {
+		(*c).Add(ctx, 1, attrs...)
+	}
 }
 
 type handler struct {
@@ -253,16 +268,16 @@ func (h *handler) cached(c *gin.Context, strategy *strategy) (bool, *store.Cache
 		err := h.store.Get(c.Request.Context(), cacheKey, &respCache)
 		if err == nil {
 			h.debugf("hit cache, key=%s", cacheKey)
-			httpCacheHitCounter.Add(c.Request.Context(), 1)
+			addCount(&httpCacheHitCounter, c.Request.Context())
 			return &respCache, nil
 		}
 
 		if !errors.Is(err, store.ErrorCacheMiss) {
-			httpCacheErrorCounter.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("phase", "get")))
+			addCount(&httpCacheErrorCounter, c.Request.Context(), metric.WithAttributes(attribute.String("phase", "get")))
 			return nil, xerror.Wrapf(err, "get http cache failed, key=%s", cacheKey)
 		}
 
-		httpCacheMissCounter.Add(c.Request.Context(), 1)
+		addCount(&httpCacheMissCounter, c.Request.Context())
 
 		// 未获取到缓存，调用下一个请求链
 		// 将自定义的响应写入器传递给 Gin 的下一个处理器，便于复制和缓存 response
@@ -279,11 +294,11 @@ func (h *handler) cached(c *gin.Context, strategy *strategy) (bool, *store.Cache
 		// 保存缓存
 		resp := newCachedResponse(cacheWriter)
 		if err := h.store.Set(c.Request.Context(), cacheKey, resp, strategy.CacheDuration); err != nil {
-			httpCacheErrorCounter.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("phase", "set")))
-			httpCacheWriteCounter.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("result", "failure")))
+			addCount(&httpCacheErrorCounter, c.Request.Context(), metric.WithAttributes(attribute.String("phase", "set")))
+			addCount(&httpCacheWriteCounter, c.Request.Context(), metric.WithAttributes(attribute.String("result", "failure")))
 			return nil, xerror.Wrapf(err, "set http cache failed, key=%s", cacheKey)
 		}
-		httpCacheWriteCounter.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("result", "success")))
+		addCount(&httpCacheWriteCounter, c.Request.Context(), metric.WithAttributes(attribute.String("result", "success")))
 
 		// 首个请求已由 c.Next() 响应，返回 nil 让外层知道无需再处理
 		return nil, nil
@@ -311,7 +326,7 @@ func (h *handler) cached(c *gin.Context, strategy *strategy) (bool, *store.Cache
 	var respCache store.CachedResponse
 	if err := h.store.Get(c.Request.Context(), cacheKey, &respCache); err == nil {
 		h.debugf("hit cache after singleflight, key=%s", cacheKey)
-		httpCacheHitCounter.Add(c.Request.Context(), 1)
+		addCount(&httpCacheHitCounter, c.Request.Context())
 		return true, &respCache, nil
 	}
 

@@ -1,6 +1,9 @@
 package jwt
 
 import (
+	"context"
+	"sync/atomic"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gomooth/framework/telemetry"
 	"github.com/gomooth/pkg/http/httpcontext"
@@ -11,17 +14,28 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+// 计数器原子指针：provider 装配期回调重赋值与请求热路径读取并发安全。
 var (
-	jwtOperationCounter    metric.Int64Counter
-	jwtTokenRefreshCounter metric.Int64Counter
+	jwtOperationCounter    atomic.Pointer[metric.Int64Counter]
+	jwtTokenRefreshCounter atomic.Pointer[metric.Int64Counter]
 )
 
 func init() {
 	telemetry.OnProviderSet(func() {
 		m := telemetry.Meter("jwt")
-		jwtOperationCounter, _ = m.Int64Counter("jwt.operation")
-		jwtTokenRefreshCounter, _ = m.Int64Counter("jwt.token.refresh")
+		c, _ := m.Int64Counter("jwt.operation")
+		jwtOperationCounter.Store(&c)
+		r, _ := m.Int64Counter("jwt.token.refresh")
+		jwtTokenRefreshCounter.Store(&r)
 	})
+}
+
+// addCount 计数写入（恒 +1）：原子指针取值快照，热路径零锁；
+// 计数与维度语义不变。
+func addCount(p *atomic.Pointer[metric.Int64Counter], ctx context.Context, attrs ...metric.AddOption) {
+	if c := p.Load(); c != nil {
+		(*c).Add(ctx, 1, attrs...)
+	}
 }
 
 type IHandler interface {
@@ -44,7 +58,7 @@ func NewHandler(ctx *gin.Context, opt *jwt.Option) IHandler {
 // 只负责验证是否登陆，不处理其他事务
 func (h *handler) Handle() error {
 	if h.opt == nil || h.opt.RoleConvert() == nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
@@ -53,7 +67,7 @@ func (h *handler) Handle() error {
 
 	_, token, err := jwt.ParseTokenWithGinAndOption(h.ctx, h.opt)
 	if err != nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
@@ -61,7 +75,7 @@ func (h *handler) Handle() error {
 	}
 
 	if token.IsExpired() {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "expired"),
 		))
@@ -69,7 +83,7 @@ func (h *handler) Handle() error {
 	}
 
 	if token.IsStateful() {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
@@ -78,7 +92,7 @@ func (h *handler) Handle() error {
 
 	user, err := token.GetUser(h.opt.RoleConvert())
 	if err != nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateless"),
 			attribute.String("result", "parse_error"),
 		))
@@ -87,7 +101,7 @@ func (h *handler) Handle() error {
 
 	ensureUserInContext(h.ctx, user)
 
-	jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+	addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 		attribute.String("handler", "stateless"),
 		attribute.String("result", "success"),
 	))

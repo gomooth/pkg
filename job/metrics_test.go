@@ -14,9 +14,9 @@ import (
 )
 
 func TestJobMetrics_Initialized(t *testing.T) {
-	assert.NotNil(t, jobRunCounter)
-	assert.NotNil(t, jobRetryCounter)
-	assert.NotNil(t, jobRunDuration)
+	assert.NotNil(t, jobRunCounter.Load())
+	assert.NotNil(t, jobRetryCounter.Load())
+	assert.NotNil(t, jobRunDuration.Load())
 }
 
 func TestRecordJobRun_DoesNotPanic(t *testing.T) {

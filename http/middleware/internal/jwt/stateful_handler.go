@@ -31,7 +31,7 @@ func NewStatefulHandler(ctx *gin.Context, opt *jwt.Option, store jwt.StatefulSto
 // 只负责验证是否登陆，不处理其他事务
 func (h *statefulHandler) Handle() error {
 	if h.opt == nil || h.opt.RoleConvert() == nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
@@ -39,7 +39,7 @@ func (h *statefulHandler) Handle() error {
 	}
 
 	if !h.skipCheckStateful && h.store == nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
@@ -48,7 +48,7 @@ func (h *statefulHandler) Handle() error {
 
 	tokenStr, token, err := jwt.ParseTokenWithGinAndOption(h.ctx, h.opt)
 	if err != nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
@@ -56,7 +56,7 @@ func (h *statefulHandler) Handle() error {
 	}
 
 	if token.IsExpired() {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "expired"),
 		))
@@ -64,7 +64,7 @@ func (h *statefulHandler) Handle() error {
 	}
 
 	if !token.IsStateful() {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
@@ -73,7 +73,7 @@ func (h *statefulHandler) Handle() error {
 
 	user, err := token.GetUser(h.opt.RoleConvert())
 	if err != nil {
-		jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+		addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 			attribute.String("handler", "stateful"),
 			attribute.String("result", "parse_error"),
 		))
@@ -82,7 +82,7 @@ func (h *statefulHandler) Handle() error {
 
 	if !h.skipCheckStateful {
 		if err := h.store.Check(h.ctx.Request.Context(), user.GetID(), tokenStr); err != nil {
-			jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+			addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 				attribute.String("handler", "stateful"),
 				attribute.String("result", "stateful_check_error"),
 			))
@@ -92,12 +92,12 @@ func (h *statefulHandler) Handle() error {
 		// 滑动过期：Check 通过即顺延空闲窗口（token 恒不变，无续期头回写）
 		if idle := h.opt.IdleTTL(); idle > 0 {
 			if err := h.store.Touch(h.ctx.Request.Context(), user.GetID(), tokenStr, idle); err != nil {
-				jwtTokenRefreshCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+				addCount(&jwtTokenRefreshCounter, h.ctx.Request.Context(), metric.WithAttributes(
 					attribute.String("handler", "stateful"),
 					attribute.String("result", "failure"),
 				))
 			} else {
-				jwtTokenRefreshCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+				addCount(&jwtTokenRefreshCounter, h.ctx.Request.Context(), metric.WithAttributes(
 					attribute.String("handler", "stateful"),
 					attribute.String("result", "success"),
 				))
@@ -107,7 +107,7 @@ func (h *statefulHandler) Handle() error {
 
 	ensureUserInContext(h.ctx, user)
 
-	jwtOperationCounter.Add(h.ctx.Request.Context(), 1, metric.WithAttributes(
+	addCount(&jwtOperationCounter, h.ctx.Request.Context(), metric.WithAttributes(
 		attribute.String("handler", "stateful"),
 		attribute.String("result", "success"),
 	))
