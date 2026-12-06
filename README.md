@@ -6,7 +6,7 @@ Go 语言通用工具包，提供企业级应用开发的基础框架和工具�
 
 | 模块 | 说明 |
 |------|------|
-| [http](./http/) | HTTP 服务：JWT 认证、Gin 中间件、RESTful 响应、XSS 防护 |
+| [http](./http/) | HTTP 服务：JWT 认证、Gin 中间件、RESTful 响应、XSS 防护、出站客户端 xclient |
 | [job](./job/) | 定时任务：Cron 包装器、命令式任务（含自动重试） |
 | [storage](./storage/) | 文件存储：公开/私有/临时文件管理，路径安全防护 |
 
@@ -16,36 +16,9 @@ Go 语言通用工具包，提供企业级应用开发的基础框架和工具�
 go get github.com/gomooth/pkg
 ```
 
-要求 Go 1.25+。
+要求 Go 1.27+。
 
 ## 快速开始
-
-### 数据库 CRUD（泛型 DAO）
-
-```go
-type User struct {
-    ID   uint   `gorm:"primaryKey"`
-    Name string
-}
-
-dao, err := dbrepo.NewDAO[User](db)
-user, err := dao.First(ctx, dbrepo.WithWhere("name = ?", "test"))
-```
-
-### 带重试的操作
-
-```go
-err := retry.Do(ctx, retry.Config{
-    MaxAttempts: 3,
-    Strategy: &retry.ExponentialDelay{
-        Base:   time.Second,
-        Max:    30 * time.Second,
-        Jitter: true,
-    },
-}, func(attempt uint) error {
-    return callExternalAPI()
-})
-```
 
 ### HTTP 日志中间件（含敏感字段脱敏）
 
@@ -59,27 +32,14 @@ r.Use(middleware.HttpLogger(middleware.HttpLoggerOption{
 ### JWT 认证
 
 ```go
-opt := jwt.NewOption([]byte("your-secret-key-32-bytes-long!!"), roleConvert)
-
 // 无状态模式
-r.Use(middleware.JWTWith(opt))
+r.Use(middleware.JWTWith([]byte("your-secret-key"), roleConvert))
 
 // 有状态模式（Redis 存储，支持 Token 吊销）
-r.Use(middleware.JWTStatefulWith(opt, jwtStore))
+r.Use(middleware.JWTStatefulWith([]byte("your-secret-key"), roleConvert, jwtStore))
 ```
 
-### Kafka 消费
-
-```go
-consumer := kafka.NewConsumer([]string{"localhost:9092"},
-kafka.WithConsumer("order-group", orderHandler, "orders"),
-kafka.WithMaxRetry(3),
-)
-
-mgr := app.NewManager()
-mgr.Register(consumer)
-mgr.MustRun(context.Background())
-```
+> 泛型 DAO / 重试 / Kafka 消费等已随仓拆分迁移至 [framework](https://github.com/gomooth/framework) 与 [mq-kafka](https://github.com/gomooth/mq-kafka)。
 
 ### 文件存储
 
@@ -141,9 +101,9 @@ pkg/
 
 - **选项模式（Option Pattern）**：配置初始化，如 `WithMaxRetry(3)`
 - **接口模式（Interface Pattern）**：关键功能提供接口，便于测试和扩展
-- **仓库模式（Repository Pattern）**：`dbrepo` 提供泛型 DAO
+- **仓库模式（Repository Pattern）**：泛型 DAO 已迁至 framework 仓（`dbrepo`）
 - **中间件模式**：`middleware` 提供可插拔的 Gin 中间件
-- **委托模式（Delegate Pattern）**：`metrics` 委托 OTel 全局 Provider，支持延迟绑定
+- **委托模式（Delegate Pattern）**：遥测委托 OTel 全局 Provider（framework/telemetry）
 
 ## License
 
