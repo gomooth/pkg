@@ -693,7 +693,7 @@ func TestParseJWTUser(t *testing.T) {
 		assert.True(t, xerror.IsXCode(err, ErrJWTTokenInvalid))
 	})
 
-	t.Run("silent mode with role convert error returns nil error", func(t *testing.T) {
+	t.Run("silent mode with role convert error returns zero user", func(t *testing.T) {
 		opt := NewOption(secret, testRoleConvertErr, WithSilentMode(true))
 
 		user := httpcontext.User{
@@ -711,9 +711,10 @@ func TestParseJWTUser(t *testing.T) {
 
 		parsedUser, err := ParseJWTUser(c, opt)
 		assert.Nil(t, err)
-		// In silent mode, user might be nil when role conversion fails
-		// because GetUser returns nil user on error
-		assert.Nil(t, parsedUser)
+		// 静默模式下 GetUser 失败返回零值 User（非 nil）与 nil error，
+		// 调用方读 user.ID 不会 nil 解引用
+		assert.NotNil(t, parsedUser)
+		assert.Equal(t, uint(0), parsedUser.ID)
 	})
 
 	t.Run("non-silent mode with role convert error returns error", func(t *testing.T) {
