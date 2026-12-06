@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/gomooth/pkg/http/middleware/internal/httpcache/store"
 )
@@ -652,6 +654,74 @@ func TestHttpCache_RouteRule_CustomDuration(t *testing.T) {
 	r2.ServeHTTP(w3, req3)
 	assert.Equal(t, http.StatusOK, w3.Code)
 	assert.Equal(t, 1, callCount)
+}
+
+// -------------------------------------------------------------------
+// Regression: cache replay must restore all cached headers
+// -------------------------------------------------------------------
+
+// TestReplyWithCacheRestoresHeadersOverRealServer 缓存命中回放时，缓存的
+// 响应头（Content-Type、业务标记头、多值头）必须完整送达客户端。
+//
+// 必须走 httptest.NewServer 真网络栈、禁用 httptest.ResponseRecorder：
+// ResponseRecorder 的 Header() 返回 recorder 持有的同一 map 引用，
+// WriteHeader 之后再 Set 仍会在断言时可见，掩盖了 net/http 的头写入语义
+// （WriteHeader 之后对头 map 的修改不再写入线上响应）——回放丢头缺陷
+// 正是被 recorder 形态的既有用例掩盖而长期存活。真网络栈下头是否真正
+// 送达，以客户端实际收到的响应为准。
+func TestReplyWithCacheRestoresHeadersOverRealServer(t *testing.T) {
+	callCount := 0
+	mw, _ := newTestMiddleware(t,
+		WithRoutePolicy("/api/replay", false),
+	)
+
+	r := newEngineWithMiddleware(mw, func(r *gin.Engine) {
+		r.GET("/api/replay", func(c *gin.Context) {
+			callCount++
+			c.Header("X-Cache-Provenance", "origin")
+			// 多值头：缓存回放须完整还原全部取值
+			c.Writer.Header().Add("X-Multi-Value", "alpha")
+			c.Writer.Header().Add("X-Multi-Value", "beta")
+			c.JSON(http.StatusOK, gin.H{"count": callCount})
+		})
+	})
+
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+
+	client := srv.Client()
+
+	// 首次请求：未命中缓存，走 origin handler 并落缓存
+	resp1, err := client.Get(srv.URL + "/api/replay")
+	require.NoError(t, err)
+	body1, err := io.ReadAll(resp1.Body)
+	resp1.Body.Close()
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, resp1.StatusCode)
+	assert.Equal(t, "application/json; charset=utf-8", resp1.Header.Get("Content-Type"))
+	assert.Equal(t, "origin", resp1.Header.Get("X-Cache-Provenance"))
+	assert.Equal(t, []string{"alpha", "beta"}, resp1.Header.Values("X-Multi-Value"))
+
+	// 等待缓存写入落定（沿用本文件既有用例的节奏约定）
+	time.Sleep(50 * time.Millisecond)
+
+	// 第二次请求：命中缓存，回放缓存响应，断言头完整送达
+	resp2, err := client.Get(srv.URL + "/api/replay")
+	require.NoError(t, err)
+	body2, err := io.ReadAll(resp2.Body)
+	resp2.Body.Close()
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, resp2.StatusCode)
+	assert.Equal(t, "application/json; charset=utf-8", resp2.Header.Get("Content-Type"),
+		"Content-Type 未随缓存回放送达")
+	assert.Equal(t, "origin", resp2.Header.Get("X-Cache-Provenance"),
+		"缓存标记头未随缓存回放送达")
+	assert.Equal(t, []string{"alpha", "beta"}, resp2.Header.Values("X-Multi-Value"),
+		"多值头缓存回放须完整还原全部取值")
+	assert.Equal(t, string(body1), string(body2), "回放响应体应与缓存响应体一致")
+	assert.Equal(t, 1, callCount, "第二次请求应命中缓存，origin handler 不应再次执行")
 }
 
 // -------------------------------------------------------------------

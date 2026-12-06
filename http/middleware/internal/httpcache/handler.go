@@ -331,15 +331,17 @@ func (h *handler) getCacheKey(key string) string {
 }
 
 func (h *handler) replyWithCache(c *gin.Context, respCache *store.CachedResponse) {
-	c.Writer.WriteHeader(respCache.Status)
-
+	// 缓存头必须先写后发送状态：net/http 语义规定 WriteHeader 之后对
+	// 头 map 的修改不再写入响应。多值头用 Add 逐值还原，避免相互覆盖。
 	if !h.withoutResponseHeader {
 		for key, values := range respCache.Header {
 			for _, val := range values {
-				c.Writer.Header().Set(key, val)
+				c.Writer.Header().Add(key, val)
 			}
 		}
 	}
+
+	c.Writer.WriteHeader(respCache.Status)
 
 	if _, err := c.Writer.Write(respCache.Data); err != nil {
 		h.debugf("write response error: %s", err)
